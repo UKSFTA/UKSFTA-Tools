@@ -28,8 +28,8 @@ for repo in "${REPOS[@]:-}"; do
   ( cd "$repo" && timeout 180 "$BIN" server --config .uksfta/server.toml --dry-run ) >"$LOG" 2>&1
   rc=$?
   if [ "$rc" -le 1 ]; then pass "dry run exits 0 or 1: $repo (exit $rc)"; else fail "dry run exits 0 or 1: $repo (exit $rc)"; show; fi
-  grep -qE '^change:' "$LOG" && pass "dry run plans: $repo" || { fail "dry run plans: $repo"; show; }
-  grep -qE '^estimate:' "$LOG" && pass "dry run estimates: $repo" || { fail "dry run estimates: $repo"; show; }
+  if grep -qE '^change:' "$LOG"; then pass "dry run plans: $repo"; else fail "dry run plans: $repo"; show; fi
+  if grep -qE '^estimate:' "$LOG"; then pass "dry run estimates: $repo"; else fail "dry run estimates: $repo"; show; fi
   grep -qE '^dry run: no changes made' "$LOG" && pass "dry run states it changed nothing: $repo" || { fail "dry run states it changed nothing: $repo"; show; }
   if grep -qE '^Error:' "$LOG"; then fail "dry run reports no error line: $repo"; show; else pass "dry run reports no error line: $repo"; fi
 
