@@ -505,7 +505,8 @@ fn a_deep_hash_mismatch_is_reported_and_exits_one() {
         .stdout(predicate::str::contains(
             "stale uksfta_main.pbo: contents differ",
         ))
-        .stderr(predicate::str::contains("pack problem(s)"));
+        .stderr(predicate::str::contains("status: 1 difference(s)"))
+        .stderr(predicate::str::contains("Error:").not());
 }
 
 #[test]
@@ -518,7 +519,8 @@ fn a_missing_pbo_is_reported_and_exits_one() {
         .assert()
         .code(1)
         .stdout(predicate::str::contains("missing uksfta_main.pbo"))
-        .stderr(predicate::str::contains("pack problem(s)"));
+        .stderr(predicate::str::contains("status: 1 difference(s)"))
+        .stderr(predicate::str::contains("Error:").not());
 }
 
 #[test]
@@ -1214,7 +1216,7 @@ fn an_absent_pack_is_a_warning_unless_strict() {
         .stderr(predicate::str::contains(
             "launch: @3662499431 is not loaded",
         ))
-        .stderr(predicate::str::contains("1 pack problem").not());
+        .stderr(predicate::str::contains("1 difference(s)").not());
 }
 
 #[test]

@@ -406,7 +406,13 @@ fn main() {
     }
 
     if let Err(e) = run(cli) {
-        eprintln!("Error: {e}");
+        // A check that ran and found a problem is a status, not an error: it
+        // exits 1. `Error:` stays for an input, environment or transport
+        // failure, which exits 2.
+        match &e {
+            UksftaError::Check(message) => eprintln!("status: {message}"),
+            other => eprintln!("Error: {other}"),
+        }
         std::process::exit(e.exit_code());
     }
 }

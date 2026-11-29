@@ -1538,6 +1538,38 @@ A dry run with no stored rate prints the command that measures one. An empty
 change prints `change: nothing to upload, nothing to remove` and no estimate.
 A measurement older than 30 days is still used, and the line says it is stale.
 
+Every successful upload records its own rate, so the estimate rarely needs a
+probe. The record is the bytes the attempt sent and its own elapsed time, and
+the line names it:
+
+```text
+rate: recorded 1.70 MB/s from this upload; the next dry run estimates from it
+```
+
+The upload and the probe write the same record, keyed by destination and root,
+and a newer record replaces an older one, so the two are never added together.
+An attempt that fails, stops early, or moves less than 10 MiB records nothing:
+a short transfer measures the handshake, not the link. The system `sftp` path
+reports the batch's bytes and clock but no rate for each file, so its per-file
+term is zero; the whole-file sender derives one from its fastest file.
+
+If `--probe` cannot authenticate, the probe is a warning and not a failure.
+The system `sftp` path may still reach the server, and the change is still
+planned and estimated:
+
+```text
+Warning: probe: no key file or ssh-agent identity could authenticate ...; the link rate is recorded from a real upload, so the next dry run estimates once an upload has succeeded
+```
+
+A `status:` line closes a run that found differences, and the exit is 1. The
+word `Error:` stays for a failure that exits 2:
+
+```text
+change: 53 file(s), 1.9 GB to upload; 2 to remove
+estimate: 2:41:12 for 53 file(s), 1.9 GB at 1.70 MB/s (whole-file sender, measured 2 hours ago) on user@host root /
+status: 43 difference(s)
+```
+
 The command stores no credential and prints none. Authentication is whatever
 `sftp` supports: a key, an agent, or a prompt in the terminal. Use `identity` or
 `--identity` to select a key.
@@ -1738,8 +1770,11 @@ missing, so it can gate a build in CI.
 | Code | Meaning |
 | --- | --- |
 | 0 | Success, including "nothing to do". |
-| 1 | A check failed. `verify` or `audit` found a missing PBO, `sync` found a required dependency absent from the cache, or `docs --check` found a missing or stale publish file. |
-| 2 | Input or environment failure. A required file is missing or unreadable, or `mod_sources.txt` or `mods.lock` is unparseable. |
+| 1 | A check ran and found a problem, printed as a `status:` line: `verify` or `audit` found a missing PBO, `sync` found a required dependency absent from the cache, `server` found differences, or `docs --check` found a missing or stale publish file. |
+| 2 | Input, environment or transport failure, printed as an `Error:` line. A required file is missing or unreadable, a connection or credential failed, or `mod_sources.txt` or `mods.lock` is unparseable. |
+
+A `status:` line means the command did its job and reported what it found. An
+`Error:` line means the command could not do its job.
 
 Network failures during `--online` commands are warnings and exit 0. Those
 commands are best-effort. The one exception is `docs --online --check`: a

@@ -448,7 +448,7 @@ fn run_verify(opts: &ServerOptions, outcome: &mut Outcome) -> Result<(), UksftaE
     if plan.failed() {
         let problems = plan.problems();
         if problems > 0 {
-            reasons.push(format!("{problems} pack problem(s)"));
+            reasons.push(format!("{problems} difference(s)"));
         }
         if opts.require_signatures && plan.unsigned > 0 {
             reasons.push(format!(
@@ -848,36 +848,115 @@ fn report_dry_run(
     let path = estimate::store_path();
     let mut store = estimate::load(&path);
     let now = estimate::now_secs();
-    let probed = if opts.probe {
+    let (probed, warning) = dry_run_probe(opts.probe, || {
         probe_link(
             opts, verifier, settings, plan, jobs, options, &mut store, now,
-        )?
-    } else {
-        None
-    };
-    let just_probed = probed.is_some();
-    let rate =
-        probed.or_else(|| estimate::find(&store, &settings.destination, &settings.root).cloned());
-    let Some(rate) = rate else {
-        say(
-            opts.json,
-            &estimate::no_rate_line(&settings.destination, &settings.root),
-        );
-        return Ok(());
-    };
-    let estimate = estimate::estimate(plan, &rate);
+        )
+    });
+    if let Some(warning) = warning {
+        eprintln!("{warning}");
+    }
     say(
         opts.json,
-        &estimate::estimate_line(
-            &estimate,
-            &rate,
+        &estimate_or_no_rate(
+            &store,
             &settings.destination,
             &settings.root,
+            plan,
+            probed.as_ref(),
             now,
-            just_probed,
         ),
     );
     Ok(())
+}
+
+/// Run the dry-run probe when it was asked for. A probe that cannot run is
+/// a warning, not a failure: the system client can still reach the server,
+/// and a real upload records the rate instead.
+fn dry_run_probe(
+    enabled: bool,
+    measure: impl FnOnce() -> Result<Option<estimate::StoredRate>, UksftaError>,
+) -> (Option<estimate::StoredRate>, Option<String>) {
+    if !enabled {
+        return (None, None);
+    }
+    match measure() {
+        Ok(rate) => (rate, None),
+        Err(error) => (None, Some(probe_failure_warning(&error))),
+    }
+}
+
+/// The warning a dry run prints when it asked to measure the link and could
+/// not. The rate is not lost: a real upload measures the same link and
+/// records it.
+fn probe_failure_warning(error: &UksftaError) -> String {
+    format!(
+        "Warning: probe: {error}; the link rate is recorded from a real upload, so the next dry run estimates once an upload has succeeded"
+    )
+}
+
+/// The estimate a dry run prints: the record the probe just made, else the
+/// stored record for this link, else the line that asks for a measurement.
+fn estimate_or_no_rate(
+    store: &estimate::RateStore,
+    destination: &str,
+    root: &str,
+    plan: &Plan,
+    probed: Option<&estimate::StoredRate>,
+    now: u64,
+) -> String {
+    let rate = probed
+        .cloned()
+        .or_else(|| estimate::find(store, destination, root).cloned());
+    let Some(rate) = rate else {
+        return estimate::no_rate_line(destination, root);
+    };
+    let estimate = estimate::estimate(plan, &rate);
+    estimate::estimate_line(&estimate, &rate, destination, root, now, probed.is_some())
+}
+
+/// Record a finished upload as the link rate the next dry run estimates
+/// from. The attempt's own bytes and clock become the rate. A stored rate
+/// for the same link is replaced, never added to, so an upload and a probe
+/// can never be counted twice.
+fn record_upload_rate(
+    settings: &Settings,
+    json: bool,
+    source: &str,
+    bytes: u64,
+    seconds: f64,
+    files: usize,
+    peak_bytes_per_second: f64,
+) {
+    let path = estimate::store_path();
+    let mut store = estimate::load(&path);
+    let attempt = estimate::Attempt {
+        bytes,
+        seconds,
+        files,
+        peak_bytes_per_second,
+        source,
+    };
+    let Some(rate) = estimate::record_attempt(
+        &mut store,
+        &settings.destination,
+        &settings.root,
+        &attempt,
+        true,
+        estimate::now_secs(),
+    ) else {
+        return;
+    };
+    match estimate::save(&path, &store) {
+        Ok(()) => say(
+            json,
+            &format!(
+                "rate: recorded {:.2} MB/s from this upload; the next dry run estimates from it",
+                rate.bytes_per_second / 1_000_000.0
+            ),
+        ),
+        Err(error) => eprintln!("Warning: could not save the link rate: {error}"),
+    }
 }
 
 /// Measure the link with the upload probe and record the rate. The probe
@@ -1124,6 +1203,9 @@ fn upload_loop(
     let mut use_segment = segment.is_some();
     let upload_started = Instant::now();
     let mut skip: HashSet<String> = HashSet::new();
+    // What a lone segmented send moved, for the rate an upload records.
+    let mut segment_sample: Option<(u64, f64)> = None;
+    let mut recorded = false;
     // The probe and the native writer open files inside the pack folder, so
     // the directories must exist first. The batch below repeats the mkdir
     // lines, which a batch client tolerates.
@@ -1199,6 +1281,7 @@ fn upload_loop(
                 Ok(run) => {
                     let elapsed = started.elapsed();
                     let hash = run.hash;
+                    segment_sample = Some((choice.unit.size, elapsed.as_secs_f64()));
                     say(
                     report.json,
                     &format!(
@@ -1313,6 +1396,13 @@ fn upload_loop(
             *plan = verifier.verify()?;
         }
         let elapsed = started.elapsed();
+        // The fastest file's own throughput is the attempt's stream rate.
+        // The per-file term subtracts it from the wall clock.
+        let peak = native_rows
+            .iter()
+            .filter(|file| file.seconds > 0.0)
+            .map(|file| file.unit.size as f64 / file.seconds)
+            .fold(0.0, f64::max);
         let left: HashSet<String> = upload_units(plan)
             .into_iter()
             .map(|unit| unit.remote)
@@ -1362,6 +1452,25 @@ fn upload_loop(
                 transfer_rate(bytes, elapsed)
             ),
         );
+        // A clean attempt is a finished transfer, so its own bytes and clock
+        // are the rate the next dry run estimates from. A failed attempt
+        // proves nothing about the link, and records nothing.
+        if clean {
+            recorded = true;
+            record_upload_rate(
+                verifier.settings,
+                report.json,
+                if whole {
+                    "whole-file sender"
+                } else {
+                    "system batch"
+                },
+                bytes,
+                elapsed.as_secs_f64(),
+                files,
+                peak,
+            );
+        }
         match next_attempt(plan, attempt, limit) {
             NextAttempt::Stop => break,
             NextAttempt::Retry { wait } => std::thread::sleep(wait),
@@ -1370,6 +1479,22 @@ fn upload_loop(
     if attempted {
         say(report.json, "after upload:");
         write_report(plan, report.json);
+    }
+    // A segmented file sent on its own is the whole work of this phase, so
+    // its own numbers are the rate. A batch attempt that recorded already
+    // holds the newest record for this link.
+    if !recorded && plan.uploads().next().is_none() {
+        if let Some((bytes, seconds)) = segment_sample {
+            record_upload_rate(
+                verifier.settings,
+                report.json,
+                "segmented transport",
+                bytes,
+                seconds,
+                1,
+                0.0,
+            );
+        }
     }
     // The rows are built once the batch has finished. The order is the
     // order the attempts sent the files, so the table does not move.
@@ -2169,6 +2294,146 @@ mod tests {
             segment: false,
             native_whole: true,
         }
+    }
+
+    fn estimate_plan() -> Plan {
+        Plan {
+            id: "3662499431".to_string(),
+            local_dir: PathBuf::from(".hemttout/release"),
+            remote_dir: "/srv/@3662499431".to_string(),
+            remote_exists: true,
+            local_pbos: 1,
+            local_signatures: 1,
+            local_keys: 0,
+            remote_pbos: 0,
+            remote_keys: 0,
+            findings: Vec::new(),
+            actions: vec![Action::Upload {
+                name: "uksfta_main.pbo".to_string(),
+                local: PathBuf::from(".hemttout/release/addons/uksfta_main.pbo"),
+                remote: "/srv/@3662499431/addons/uksfta_main.pbo".to_string(),
+                size: 20_000_000,
+            }],
+            warnings: Vec::new(),
+            unsigned: 0,
+            require_signatures: false,
+        }
+    }
+
+    #[test]
+    fn a_probe_that_cannot_run_is_a_warning_not_a_failure() {
+        let (rate, warning) = dry_run_probe(true, || {
+            Err(UksftaError::Auth(
+                "no key file or ssh-agent identity could authenticate".to_string(),
+            ))
+        });
+
+        assert!(rate.is_none());
+        let warning = warning.expect("the failure is reported");
+        assert!(
+            warning.contains("no key file or ssh-agent identity"),
+            "{warning}"
+        );
+        assert!(
+            warning.contains("the link rate is recorded from a real upload"),
+            "{warning}"
+        );
+        assert!(
+            warning.contains("the next dry run estimates once an upload has succeeded"),
+            "{warning}"
+        );
+
+        // The command still prints the estimate it can: with no stored rate,
+        // the line that asks for a measurement.
+        let line = estimate_or_no_rate(
+            &estimate::RateStore::default(),
+            "file@host",
+            "/srv",
+            &estimate_plan(),
+            rate.as_ref(),
+            1_000,
+        );
+        assert!(
+            line.starts_with("estimate: no rate is known for file@host root /srv"),
+            "{line}"
+        );
+    }
+
+    #[test]
+    fn a_failed_probe_still_uses_a_stored_rate() {
+        let mut store = estimate::RateStore::default();
+        estimate::record_attempt(
+            &mut store,
+            "file@host",
+            "/srv",
+            &estimate::Attempt {
+                bytes: 20_000_000,
+                seconds: 20.0,
+                files: 1,
+                peak_bytes_per_second: 2_000_000.0,
+                source: "whole-file sender",
+            },
+            true,
+            1_000,
+        );
+        let (rate, warning) = dry_run_probe(true, || Err(UksftaError::Auth("no key".to_string())));
+        assert!(warning.is_some());
+
+        let line = estimate_or_no_rate(
+            &store,
+            "file@host",
+            "/srv",
+            &estimate_plan(),
+            rate.as_ref(),
+            1_120,
+        );
+        assert!(line.starts_with("estimate: 00:30 "), "{line}");
+        assert!(line.contains("measured 2 minutes ago"), "{line}");
+    }
+
+    #[test]
+    fn a_dry_run_without_the_flag_never_probes() {
+        let mut called = false;
+        let (rate, warning) = dry_run_probe(false, || {
+            called = true;
+            Ok(None)
+        });
+
+        assert!(!called);
+        assert!(rate.is_none());
+        assert!(warning.is_none());
+    }
+
+    #[test]
+    fn a_probe_record_is_used_as_probed() {
+        let mut store = estimate::RateStore::default();
+        let recorded = estimate::record_attempt(
+            &mut store,
+            "file@host",
+            "/srv",
+            &estimate::Attempt {
+                bytes: 20_000_000,
+                seconds: 20.0,
+                files: 1,
+                peak_bytes_per_second: 2_000_000.0,
+                source: "whole-file sender",
+            },
+            true,
+            1_000,
+        );
+        let (rate, warning) = dry_run_probe(true, move || Ok(recorded));
+        assert!(warning.is_none());
+
+        let line = estimate_or_no_rate(
+            &estimate::RateStore::default(),
+            "file@host",
+            "/srv",
+            &estimate_plan(),
+            rate.as_ref(),
+            1_020,
+        );
+        assert!(line.starts_with("estimate: 00:30 "), "{line}");
+        assert!(line.contains("probe just now"), "{line}");
     }
 
     #[test]
