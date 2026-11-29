@@ -82,7 +82,20 @@ fn server_help_lists_the_limit_and_notification_flags() {
         .stdout(predicate::str::contains("--limit"))
         .stdout(predicate::str::contains("--preallocate"))
         .stdout(predicate::str::contains("--no-preallocate"))
+        .stdout(predicate::str::contains("--probe"))
         .stdout(predicate::str::contains("--notify"));
+}
+
+#[test]
+fn a_link_probe_needs_a_dry_run() {
+    let dir = TempDir::new().expect("temp dir");
+
+    // A probe belongs to a dry run: an upload measures the link by itself.
+    uksfta(dir.path())
+        .args(["server", "--probe"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("--dry-run"));
 }
 
 #[test]

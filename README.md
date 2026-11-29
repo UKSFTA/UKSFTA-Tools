@@ -171,6 +171,10 @@ uksfta investigate --report
 # Upload the missing files, then remove extra PBOs
 uksfta server --upload --prune
 
+# Estimate a dry run from the stored link rate, or measure the link first
+uksfta server --dry-run
+uksfta server --dry-run --probe
+
 # Check every required addon is provided by the pack or the external list
 uksfta deps
 
@@ -1504,6 +1508,35 @@ plan line is the command that would run:
 plan: put /@3662499431/addons/brf_sumava.pbo from .hemttout/release/addons/brf_sumava.pbo
 plan: rm /@3662499431/addons/projeta3019.pbo
 ```
+
+After the plan, a dry run counts the pending work and prints a duration
+estimate:
+
+```text
+change: 9 file(s), 878.0 MB to upload; 43 to remove
+estimate: 08:37 for 9 file(s), 878.0 MB at 1.70 MB/s (whole-file sender, measured 2 hours ago) on user@host root /
+```
+
+The estimate is the pending bytes divided by the measured rate, plus one
+per-file cost for each file. The probe derives both terms: the bytes rate is
+the whole-file sender's rate, with the system batch as the fallback, and the
+per-file cost is what the whole-file probe spends beyond its bytes at the
+one-connection write rate, which is the handshake, open, close and rename.
+
+`--dry-run --probe` measures the link first with the upload probe. The probe
+moves a few small files under hidden names in the pack folder and removes
+every one of them. It sends no pack file. The measurement is stored in
+`.uksfta/link-rates.json`, keyed by destination and remote root, so a later
+dry run estimates without a connection:
+
+```text
+probe: system 1.71 MB/s (2 jobs), native one 1.74, native two 1.70, native whole 1.70, read 12.40
+estimate: 08:37 for 9 file(s), 878.0 MB at 1.70 MB/s (whole-file sender, probe just now) on user@host root /
+```
+
+A dry run with no stored rate prints the command that measures one. An empty
+change prints `change: nothing to upload, nothing to remove` and no estimate.
+A measurement older than 30 days is still used, and the line says it is stale.
 
 The command stores no credential and prints none. Authentication is whatever
 `sftp` supports: a key, an agent, or a prompt in the terminal. Use `identity` or
