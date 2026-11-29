@@ -30,8 +30,16 @@ jobs:
       - name: Clippy
         run: cargo clippy --all-targets --locked -- -D warnings
 
+      - name: Install nextest
+        uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+
+      # The same runner the pull requests use. cargo test shares one process
+      # between tests, and a slow runner then changes upload timing enough to
+      # alter the number of client runs.
       - name: Run tests
-        run: cargo test --locked
+        run: cargo nextest run --locked
 
   build:
     name: Build (${{ matrix.name }})
