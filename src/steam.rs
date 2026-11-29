@@ -186,6 +186,17 @@ fn steam_root() -> Option<PathBuf> {
         }
     }
 
+    #[cfg(target_os = "windows")]
+    {
+        // A Steam install that the registry does not name, for example a
+        // portable copy, still keeps the layout the client reads.
+        let home = dirs::home_dir()?;
+        let candidate = home.join(".steam").join("steam");
+        if candidate.join("steamapps").exists() {
+            return Some(candidate);
+        }
+    }
+
     #[cfg(target_os = "linux")]
     {
         let home = dirs::home_dir()?;
