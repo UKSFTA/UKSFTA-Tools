@@ -7,6 +7,34 @@ This project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.5] - 2026-11-29
+
+### Fixed
+
+- `server --dry-run --probe` aborted with an error when the account has no
+  key file or ssh-agent identity, which is the normal case for a password
+  upload through the system `sftp` client. The probe now warns, names the
+  reason, and the run carries on with the estimate it can give.
+- A check that finds differences printed `Error: N pack problem(s)` and
+  exited 1, which made a dry run look broken. It now prints
+  `status: N difference(s)` and keeps exit 1; `Error:` is reserved for
+  input, environment and transport failures, which exit 2.
+- After a probe failed for lack of credentials, the no-rate line still told
+  the user to run the probe. It now says the rate is recorded from a real
+  upload, and the next dry run estimates once one succeeds.
+
+### Added
+
+- Every finished upload records its rate and per-file cost into
+  `.uksfta/link-rates.json`, through the whole-file sender, the system batch
+  or the segmented transport, keyed as a probe record is. A dry run after an
+  upload estimates with no probe and no key. Nothing is recorded from a
+  failed, partial or cancelled attempt, or below 10 MiB.
+- `scripts/release-check.sh` gates a release on the paths that have broken:
+  dry run plans, estimates, changes nothing and prints no `Error:`; a probe
+  without credentials warns and does not fail; `investigate` and
+  `--report` agree on both pack repositories.
+
 ## [0.11.4] - 2026-11-29
 
 ### Added
