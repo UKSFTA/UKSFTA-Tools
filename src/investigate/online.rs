@@ -41,6 +41,11 @@ use crate::util::{
 };
 use crate::workshop_manifest::WorkshopIndex;
 
+/// A pack's own item publishes most of its files; a bundled mod publishes a
+/// handful. These bounds separate the two without a lockfile or an id.
+const PACK_COVERAGE_SHARE: f64 = 0.5;
+const PACK_COVERAGE_MIN_NAMES: usize = 10;
+
 /// Trace the Workshop origin of untracked PBOs in addons/, then, when
 /// `online` is set, resolve each PBO's identity and print one line per PBO.
 ///
@@ -119,6 +124,35 @@ pub fn investigate(
         return Ok(());
     }
 
+    let mut manifest_index = WorkshopIndex::load();
+    let pack_names: Vec<String> = crate::util::find_pbos(addons_dir)
+        .into_iter()
+        .filter_map(|pbo| {
+            pbo.file_name()
+                .map(|name| name.to_string_lossy().to_string())
+        })
+        .collect();
+    let mut excluded: Vec<String> = self_id.iter().cloned().collect();
+    if let Some(index) = manifest_index.as_ref() {
+        for id in index.items_covering(&pack_names, PACK_COVERAGE_MIN_NAMES, PACK_COVERAGE_SHARE) {
+            if !excluded.contains(&id) {
+                excluded.push(id);
+            }
+        }
+    }
+    if excluded.len() > usize::from(self_id.is_some()) {
+        println!(
+            "Excluding the pack's own published item(s): {}",
+            excluded.join(", ")
+        );
+    }
+    if let Some(index) = manifest_index.as_mut() {
+        for id in &excluded {
+            index.exclude_item(id);
+        }
+    }
+    mod_dirs.retain(|dir| !excluded.iter().any(|id| *id == dir.id));
+
     // Build a single-pass index of every cached PBO name to its folders
     let index = build_pbo_index(&mod_dirs);
 
@@ -126,12 +160,6 @@ pub fn investigate(
     // Workshop file. A name and size find candidates; a hash confirms one.
     // The item under investigation is dropped from it, or every file would
     // confirm against the pack's own manifest.
-    let manifest_index = WorkshopIndex::load().map(|mut index| {
-        if let Some(self_id) = self_id.as_deref() {
-            index.exclude_item(self_id);
-        }
-        index
-    });
     let mut hash_hits: HashMap<String, (String, String, usize)> = HashMap::new();
 
     // First pass: prefix origin and candidate discovery read no file body.
@@ -307,7 +335,7 @@ pub fn investigate(
         source,
         OnlineOptions {
             refresh,
-            self_id: self_id.as_deref(),
+            excluded: &excluded,
         },
     )?;
     Ok(())
@@ -369,9 +397,25 @@ fn investigate_report() -> Result<(), UksftaError> {
 
     let use_colour = stdout_is_tty();
     let mut resolutions = report_resolutions(&store, &examined);
-    if let Some(self_id) = self_item_id(&crate::steam::find_all_workshop_caches()) {
+    let mut excluded: Vec<String> = self_item_id(&crate::steam::find_all_workshop_caches())
+        .into_iter()
+        .collect();
+    if let Some(index) = WorkshopIndex::load() {
+        let names: Vec<String> = examined.iter().map(|(name, _)| name.clone()).collect();
+        for id in index.items_covering(&names, PACK_COVERAGE_MIN_NAMES, PACK_COVERAGE_SHARE) {
+            if !excluded.contains(&id) {
+                excluded.push(id);
+            }
+        }
+    }
+    if !excluded.is_empty() {
         for resolution in &mut resolutions {
-            if resolution.resolution.id.as_deref() == Some(self_id.as_str()) {
+            if resolution
+                .resolution
+                .id
+                .as_ref()
+                .is_some_and(|id| excluded.contains(id))
+            {
                 resolution.resolution.status = ResolutionStatus::Unresolved;
                 resolution.resolution.id = None;
                 resolution.resolution.title = None;
@@ -407,7 +451,9 @@ fn examined_fingerprints(addons_dir: &Path) -> Vec<(String, String)> {
 /// the id of the pack being investigated, which is never a candidate.
 struct OnlineOptions<'a> {
     refresh: bool,
-    self_id: Option<&'a str>,
+    /// Items that must never become candidates: the pack's own published
+    /// copy, found by id or by the share of the pack's files it publishes.
+    excluded: &'a [String],
 }
 
 /// Print the online phase: identity resolution and summary.
@@ -420,7 +466,7 @@ fn resolve_identities(
     keyed: Option<&dyn KeyedSearch>,
     options: OnlineOptions<'_>,
 ) -> Result<(), UksftaError> {
-    let OnlineOptions { refresh, self_id } = options;
+    let OnlineOptions { refresh, excluded } = options;
     let bikey_names = scan_bikey_names(addons_dir);
     if !bikey_names.is_empty() {
         println!("  Signing keys found: {}", bikey_names.join(", "));
@@ -478,8 +524,8 @@ fn resolve_identities(
     let http = LiveHttp::new();
     let mut limiter = RateLimiter::new(std::thread::sleep);
     let mut ctx = ResolveContext::new(&http, &mut limiter, &corpus, Some(&work.pool));
-    if let Some(self_id) = self_id {
-        ctx.exclude_item(self_id.to_string());
+    for id in excluded {
+        ctx.exclude_item(id.clone());
     }
     if let Some(source) = keyed {
         ctx.use_keyed_search(source);

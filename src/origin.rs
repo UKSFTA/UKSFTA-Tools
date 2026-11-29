@@ -94,7 +94,13 @@ pub fn self_workshop_id(caches: &[PathBuf]) -> Option<String> {
 /// source repository is not inside a Workshop cache, so the folder check
 /// above cannot see it, and its own published copy must not match its files.
 pub fn self_pack_id() -> Option<String> {
-    let text = fs::read_to_string("meta.cpp").ok()?;
+    self_pack_id_in(Path::new("."))
+}
+
+/// The pack id in the `meta.cpp` under `dir`. Split out so a test can point
+/// it at a fixture instead of the current directory.
+pub fn self_pack_id_in(dir: &Path) -> Option<String> {
+    let text = fs::read_to_string(dir.join("meta.cpp")).ok()?;
     let rest = text.split("publishedid").nth(1)?;
     let digits: String = rest
         .chars()

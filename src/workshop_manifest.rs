@@ -476,6 +476,38 @@ impl WorkshopIndex {
         }
     }
 
+    /// Items that publish at least `share` of `names`. A pack's own
+    /// published item lists almost every PBO the pack is built from, while a
+    /// mod the pack bundles lists a handful, so this finds the pack itself
+    /// without a lockfile, a meta.cpp or a known id. A pack smaller than
+    /// `min_names` is left alone: with few names a large mod can look like
+    /// a pack.
+    pub fn items_covering(&self, names: &[String], min_names: usize, share: f64) -> Vec<String> {
+        if names.len() < min_names {
+            return Vec::new();
+        }
+        let mut counts: HashMap<&str, usize> = HashMap::new();
+        for name in names {
+            let Some(entries) = self.by_name.get(&name.to_ascii_lowercase()) else {
+                continue;
+            };
+            let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
+            for entry in entries {
+                if seen.insert(entry.published_id.as_str()) {
+                    *counts.entry(entry.published_id.as_str()).or_default() += 1;
+                }
+            }
+        }
+        let need = (share * names.len() as f64).ceil() as usize;
+        let mut out: Vec<String> = counts
+            .into_iter()
+            .filter(|(_, count)| *count >= need)
+            .map(|(id, _)| id.to_string())
+            .collect();
+        out.sort();
+        out
+    }
+
     /// The installed and published manifest ids for `id`, when the ACF
     /// records both and they differ.
     pub fn update_for(&self, id: &str) -> Option<(&str, &str)> {
@@ -1105,6 +1137,35 @@ mod tests {
             parse_manifest(&data),
             Err(ManifestError::Trailing(1))
         ));
+    }
+
+    #[test]
+    fn a_pack_is_found_by_the_share_of_names_its_item_publishes() {
+        let names: Vec<String> = (0..12).map(|n| format!("p{n}.pbo")).collect();
+        let file = |name: &str| ManifestFile {
+            path: format!("addons\\{name}"),
+            size: 1,
+            flags: 0,
+            sha_content: sha(0x11),
+        };
+        // The pack publishes ten of the twelve; a bundled mod publishes two.
+        let mut index = from_mappings(vec![
+            (
+                "3662499431".to_string(),
+                names[..10].iter().map(|n| file(n)).collect(),
+            ),
+            (
+                "520618345".to_string(),
+                names[..2].iter().map(|n| file(n)).collect(),
+            ),
+        ]);
+        index.manifests = 2;
+        assert_eq!(
+            index.items_covering(&names, 10, 0.5),
+            vec!["3662499431".to_string()]
+        );
+        // A pack below the floor is not guessed at.
+        assert!(index.items_covering(&names[..4], 10, 0.5).is_empty());
     }
 
     #[test]
