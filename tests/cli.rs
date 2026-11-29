@@ -322,7 +322,13 @@ fn deps_names_a_missing_build_directory() {
 /// Workshop cache and spend a request.
 fn isolated_steam(dir: &Path) -> Command {
     let mut command = uksfta(dir);
-    command.env("HOME", dir).env_remove("STEAM_API_KEY");
+    // HOME is the Unix home, USERPROFILE the Windows one; both must point at
+    // the fixture, or the lookup falls back to the runner's real profile.
+    command
+        .env("HOME", dir)
+        .env("USERPROFILE", dir)
+        .env("UKSFTA_STEAM_ROOT", dir.join(".steam/steam"))
+        .env_remove("STEAM_API_KEY");
     command
 }
 

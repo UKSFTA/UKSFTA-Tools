@@ -1,6 +1,6 @@
 [package]
 name = "uksfta"
-version = "0.11.1"
+version = "0.11.3"
 edition = "2021"
 rust-version = "1.89"
 description = "UKSFTA modpack manager"

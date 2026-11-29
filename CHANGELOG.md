@@ -7,6 +7,30 @@ This project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.3] - 2026-11-29
+
+### Fixed
+
+- `investigate --report` ignored the local origin pass and read only the
+  online store, so a pack that resolves 75 files offline reported them
+  unresolved, and a repository with no store printed only
+  `No cached resolutions`. The report now prefers the local verdict, falls
+  back to a stored decision, and says so when neither exists.
+- Every unresolved file names its reason, and a `Why N file(s) are
+  unresolved` block groups the names, so a large pack stays readable.
+- `UKSFTA_STEAM_ROOT` names the Steam root to use, which covers a portable
+  install and makes the Workshop-cache fixtures work on every platform; the
+  Windows home lookup cannot be redirected with an environment variable.
+
+### Added
+
+- A file that only the pack publishes prints as the pack's own file instead
+  of `[UNKNOWN]`, for example
+  `[PACK] Bro_ModularWarehouse_Remaster.pbo - the pack's own file (3662499431)`.
+- The pack is identified without a lockfile or a `meta.cpp` when one item
+  publishes at least half of the pack's PBO names and at least ten of them,
+  so a pack copied anywhere still does not resolve against itself.
+
 ## [0.11.1] - 2026-11-28
 
 ### Fixed
