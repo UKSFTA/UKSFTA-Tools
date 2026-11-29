@@ -20,7 +20,7 @@ use super::identity::{extract_identity_from, IdentityEvidence};
 use super::keyed::{KeyedSearch, LiveKeyedSearch};
 use super::plan::build_corpus_stats_many;
 use super::r#match::{Resolution, ResolutionStatus};
-use super::render::{render_all, render_progress, render_summary, summary_of};
+use super::render::{render_all, render_progress, render_resolution, render_summary, summary_of};
 use super::resolve::{
     resolve_all, split_fresh_with, KeyedReport, PboResolution, Progress, ResolveContext, SeenItem,
 };
@@ -38,7 +38,7 @@ use crate::pbo::{get_mod_metadata, pbo_fingerprint, pbo_prefix, PboContent};
 use crate::pbo_hashes::PboHashes;
 use crate::steam::find_all_workshop_caches;
 use crate::util::{
-    find_pbos, paint, sanitize_for_terminal, stdout_is_tty, workshop_url, C_GREEN, C_RED,
+    find_pbos, paint, sanitize_for_terminal, stdout_is_tty, workshop_url, C_GREEN, C_RED, C_YELLOW,
 };
 use crate::workshop_manifest::WorkshopIndex;
 
@@ -67,8 +67,165 @@ pub fn investigate(
         None
     };
 
+    let local = local_pass(all, true)?;
+    if local.results.is_empty() {
+        println!("No untracked PBOs in addons/.");
+        return Ok(());
+    }
+
+    // Report
+    let use_colour = stdout_is_tty();
+    println!("Untracked PBO Investigation:");
+    println!("  {} PBO(s) examined", local.results.len());
+    local.print_updates();
+    let unknown_count = local.print_lines(use_colour);
+    if unknown_count > 0 {
+        let names: Vec<&str> = local.reasons.keys().map(String::as_str).collect();
+        local.print_why(&names, use_colour);
+    }
+
+    if !online {
+        return Ok(());
+    }
+
+    let examined: Vec<(String, PathBuf)> = local
+        .results
+        .iter()
+        .map(|(name, path, _)| (name.clone(), path.clone()))
+        .collect();
+    check_workshop_visibility(&local.results);
+    let source = keyed.as_ref().map(|search| search as &dyn KeyedSearch);
+    resolve_identities(
+        &examined,
+        &local.hash_hits,
+        Path::new("addons"),
+        &local.mod_dirs,
+        use_colour,
+        source,
+        OnlineOptions {
+            refresh,
+            self_id: local.excluded.as_deref(),
+        },
+    )?;
+    Ok(())
+}
+
+/// The local half of an investigation: prefix origin, then content-hash
+/// confirmation against the depot manifest index, for every examined PBO.
+///
+/// `investigate` prints these lines and then resolves identities online.
+/// `--report` prints the same lines offline, so the two never disagree
+/// about a file the local caches can place.
+struct LocalPass {
+    results: Vec<(String, PathBuf, Option<ResolvedOrigin>)>,
+    /// PBO name -> the excluded pack that is its only publisher.
+    pack_only: HashMap<String, String>,
+    /// PBO name -> why the local pass could not place it.
+    reasons: HashMap<String, Unresolved>,
+    mod_dirs: Vec<ModDir>,
+    manifest_index: Option<WorkshopIndex>,
+    hash_hits: HashMap<String, (String, String, usize)>,
+    digests: HashMap<PathBuf, ([u8; 20], u64)>,
+    /// The Workshop item excluded as the pack under investigation.
+    excluded: Option<String>,
+}
+
+/// Why a file the local pass examined has no origin.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Unresolved {
+    /// No installed manifest publishes this file name.
+    Unlisted,
+    /// A manifest publishes the name, but no prefix and no hash matched it.
+    NoMatch,
+    /// The file could not be read or hashed.
+    Unreadable(String),
+    /// Only an item without a manifest lists the name, so no hash can
+    /// confirm it and prefix matching is the only route.
+    LegacyOnly,
+}
+
+impl Unresolved {
+    /// The short heading for the reason, in the order the reasons are
+    /// ranked: unlisted, unmatched, unreadable, legacy.
+    fn heading(&self) -> &'static str {
+        match self {
+            Unresolved::Unlisted => "no installed item publishes this file name",
+            Unresolved::NoMatch => "the name is published, but no prefix or hash matches",
+            Unresolved::Unreadable(_) => "the file could not be read",
+            Unresolved::LegacyOnly => "only an item without a manifest lists this name",
+        }
+    }
+
+    fn rank(&self) -> u8 {
+        match self {
+            Unresolved::Unlisted => 0,
+            Unresolved::NoMatch => 1,
+            Unresolved::Unreadable(_) => 2,
+            Unresolved::LegacyOnly => 3,
+        }
+    }
+
+    /// The reason as it reads on one file's line.
+    fn text(&self) -> String {
+        match self {
+            Unresolved::Unreadable(error) => format!("unreadable: {error}"),
+            other => other.heading().to_string(),
+        }
+    }
+}
+
+/// The read error that stops a file being examined, when there is one.
+fn read_error(path: &Path) -> Option<String> {
+    use std::io::Read;
+    let mut file = match std::fs::File::open(path) {
+        Ok(file) => file,
+        Err(error) => return Some(error.to_string()),
+    };
+    let mut byte = [0u8; 1];
+    file.read(&mut byte).err().map(|error| error.to_string())
+}
+
+/// Why one file has no origin. The raw manifest index answers the name
+/// question and the digest map answers the content question, so no file is
+/// read twice.
+fn unresolved_reason(
+    name: &str,
+    path: &Path,
+    cached_names: &HashSet<String>,
+    manifest_index: Option<&WorkshopIndex>,
+    digests: &HashMap<PathBuf, ([u8; 20], u64)>,
+) -> Unresolved {
+    let digest = digests.get(path);
+    if digest.is_none() {
+        if let Some(error) = read_error(path) {
+            return Unresolved::Unreadable(error);
+        }
+    }
+    let Some(manifest_index) = manifest_index else {
+        return Unresolved::Unlisted;
+    };
+    if manifest_index.candidates_for(path).is_empty() {
+        // A manifest that publishes the name is what a hash match needs.
+        return if cached_names.contains(name) {
+            Unresolved::LegacyOnly
+        } else {
+            Unresolved::Unlisted
+        };
+    }
+    match digest {
+        // The name is published, but these bytes are in no manifest.
+        Some(_) => Unresolved::NoMatch,
+        None => Unresolved::Unreadable("the file could not be hashed".to_string()),
+    }
+}
+
+/// Examine every PBO in addons/ and decide what the local caches say about
+/// it. `all` includes the files `mods.lock` tracks. `require_cache` makes a
+/// missing Workshop cache fatal, which a resolving run needs and a report
+/// does not: a report can still print what the store holds.
+fn local_pass(all: bool, require_cache: bool) -> Result<LocalPass, UksftaError> {
     let caches = find_all_workshop_caches();
-    if caches.is_empty() {
+    if caches.is_empty() && require_cache {
         return Err(UksftaError::Input("Workshop cache not found".to_string()));
     }
     let addons_dir = Path::new("addons");
@@ -78,30 +235,21 @@ pub fn investigate(
 
     let mut mod_dirs = build_mod_dirs(&caches);
 
-    // If the current directory is itself a Workshop mod folder (e.g. we are
-    // investigating a pack's own contents), exclude it as a candidate.
-    let self_id = self_workshop_id(&caches);
-    if let Some(self_id) = self_id.as_deref() {
-        println!(
-            "Investigating Workshop mod {} — excluding it as a candidate.",
-            self_id
-        );
-        mod_dirs.retain(|d| d.id != self_id);
-    }
-
     // Tracked PBO filenames: from mods.lock if present, else all are untracked
-    let lock_path = Path::new("mods.lock");
-    let lock = load_lock(lock_path)?;
-    let tracked: HashSet<String> = lock
-        .mods
-        .values()
-        .flat_map(|m| m.files.iter())
-        .filter_map(|f| {
-            Path::new(f)
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())
-        })
-        .collect();
+    let tracked: HashSet<String> = if all {
+        HashSet::new()
+    } else {
+        let lock = load_lock(Path::new("mods.lock"))?;
+        lock.mods
+            .values()
+            .flat_map(|m| m.files.iter())
+            .filter_map(|f| {
+                Path::new(f)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+            })
+            .collect()
+    };
 
     let mut results: Vec<(String, PathBuf, Option<ResolvedOrigin>)> = Vec::new();
 
@@ -115,24 +263,31 @@ pub fn investigate(
         results.push((name, pbo, None));
     }
 
-    if results.is_empty() {
-        println!("No untracked PBOs in addons/.");
-        return Ok(());
+    // The depot manifest index holds the exact bytes of every installed
+    // Workshop file. A name and size find candidates; a hash confirms one.
+    let manifest_index = WorkshopIndex::load();
+
+    // The pack publishes its own files, so it is never an origin candidate.
+    let names: Vec<String> = results.iter().map(|(name, _, _)| name.clone()).collect();
+    let excluded = pack_identity(&caches, Path::new("."), manifest_index.as_ref(), &names);
+    // Every PBO name an installed folder holds, taken before the pack is
+    // dropped: a name only such a folder lists has no manifest to hash.
+    let cached_names: HashSet<String> = mod_dirs
+        .iter()
+        .flat_map(|dir| dir.pbos.iter())
+        .filter_map(|pbo| {
+            pbo.path
+                .file_name()
+                .map(|name| name.to_string_lossy().to_string())
+        })
+        .collect();
+    if let Some(id) = excluded.as_deref() {
+        println!("Excluding the pack's own item: {id}");
+        mod_dirs.retain(|dir| dir.id != id);
     }
 
     // Build a single-pass index of every cached PBO name to its folders
     let index = build_pbo_index(&mod_dirs);
-
-    // The depot manifest index holds the exact bytes of every installed
-    // Workshop file. A name and size find candidates; a hash confirms one.
-    // The item under investigation is dropped from it, or every file would
-    // confirm against the pack's own manifest.
-    let manifest_index = WorkshopIndex::load().map(|mut index| {
-        if let Some(self_id) = self_id.as_deref() {
-            index.exclude_item(self_id);
-        }
-        index
-    });
     let mut hash_hits: HashMap<String, (String, String, usize)> = HashMap::new();
 
     // First pass: prefix origin and candidate discovery read no file body.
@@ -162,6 +317,50 @@ pub fn investigate(
         .zip(hashes.digests(&hash_paths))
         .filter_map(|(path, digest)| digest.map(|digest| (path, digest)))
         .collect();
+
+    // A file the pack publishes and nothing else does is pack content, not
+    // an unresolved file. Decide from the index before the pack is dropped.
+    let mut pack_only: HashMap<String, String> = HashMap::new();
+    if let (Some(index), Some(pack_id)) = (manifest_index.as_ref(), excluded.as_deref()) {
+        for (pbo_name, pbo_path, origin) in &results {
+            if origin.is_some() {
+                continue;
+            }
+            let Some((sha, size)) = digests.get(pbo_path) else {
+                continue;
+            };
+            if pack_publishes_alone(index.lookup(sha, *size), pack_id) {
+                pack_only.insert(pbo_name.clone(), pack_id.to_string());
+            }
+        }
+    }
+
+    // Why each file has no origin, decided against the raw index: the ask is
+    // whether any installed item publishes the name, and the pack answers
+    // that even when it is excluded as an origin.
+    let mut reasons: HashMap<String, Unresolved> = HashMap::new();
+    for (pbo_name, pbo_path, origin) in &results {
+        if origin.is_some() || pack_only.contains_key(pbo_name) {
+            continue;
+        }
+        reasons.insert(
+            pbo_name.clone(),
+            unresolved_reason(
+                pbo_name,
+                pbo_path,
+                &cached_names,
+                manifest_index.as_ref(),
+                &digests,
+            ),
+        );
+    }
+
+    let manifest_index = manifest_index.map(|mut index| {
+        if let Some(pack_id) = excluded.as_deref() {
+            index.exclude_item(pack_id);
+        }
+        index
+    });
 
     for (pbo_name, pbo_path, origin) in &mut results {
         let Some(index) = manifest_index.as_ref() else {
@@ -199,12 +398,35 @@ pub fn investigate(
     }
     hashes.finish();
 
-    // Report
-    let use_colour = stdout_is_tty();
-    println!("Untracked PBO Investigation:");
-    println!("  {} PBO(s) examined", results.len());
-    if let Some(index) = manifest_index.as_ref() {
-        let mut ids: Vec<&str> = results
+    // A file the hash pass placed is resolved, so its provisional reason
+    // goes away.
+    for (pbo_name, _, origin) in &results {
+        if origin.is_some() {
+            reasons.remove(pbo_name);
+        }
+    }
+
+    Ok(LocalPass {
+        results,
+        pack_only,
+        reasons,
+        mod_dirs,
+        manifest_index,
+        hash_hits,
+        digests,
+        excluded,
+    })
+}
+
+impl LocalPass {
+    /// An installed item with a newer published manifest, when the index
+    /// records one for a resolved origin.
+    fn print_updates(&self) {
+        let Some(index) = self.manifest_index.as_ref() else {
+            return;
+        };
+        let mut ids: Vec<&str> = self
+            .results
             .iter()
             .filter_map(|(_, _, origin)| origin.as_ref().map(|origin| origin.id.as_str()))
             .collect();
@@ -216,15 +438,95 @@ pub fn investigate(
             }
         }
     }
-    let mut unknown_count = 0;
-    for (pbo, path, origin) in &results {
-        let Some(origin) = origin else {
-            unknown_count += 1;
-            println!("  {} {}", paint(use_colour, C_RED, "[UNKNOWN]"), pbo);
-            continue;
-        };
+
+    /// Print one line per PBO and return how many the local caches could
+    /// not place.
+    fn print_lines(&self, use_colour: bool) -> usize {
+        let mut unknown_count = 0;
+        for (pbo, path, origin) in &self.results {
+            match self.local_line(pbo, path, origin.as_ref(), use_colour) {
+                Some((_, line)) => println!("{line}"),
+                None => {
+                    unknown_count += 1;
+                    let reason = self
+                        .reasons
+                        .get(pbo)
+                        .map(Unresolved::text)
+                        .unwrap_or_default();
+                    println!(
+                        "  {} {} - {}",
+                        paint(use_colour, C_RED, "[UNKNOWN]"),
+                        sanitize_for_terminal(pbo),
+                        reason
+                    );
+                }
+            }
+        }
+        unknown_count
+    }
+
+    /// One short block naming each given file under its reason, so a pack
+    /// with many misses stays readable.
+    fn print_why(&self, files: &[&str], use_colour: bool) {
+        let mut groups: Vec<(u8, &'static str, Vec<&str>)> = Vec::new();
+        for pbo in files {
+            let Some(reason) = self.reasons.get(*pbo) else {
+                continue;
+            };
+            let rank = reason.rank();
+            match groups
+                .iter_mut()
+                .find(|(group_rank, _, _)| *group_rank == rank)
+            {
+                Some((_, _, names)) => names.push(pbo),
+                None => groups.push((rank, reason.heading(), vec![pbo])),
+            }
+        }
+        if groups.is_empty() {
+            return;
+        }
+        groups.sort_by_key(|(rank, _, _)| *rank);
+
+        let total: usize = groups.iter().map(|(_, _, names)| names.len()).sum();
+        println!(
+            "\n{} {} file(s) are unresolved:",
+            paint(use_colour, C_RED, "Why"),
+            total
+        );
+        for (_, heading, mut names) in groups {
+            names.sort_unstable();
+            println!("  {heading}:");
+            for line in wrap_names(&names, WHY_WIDTH) {
+                println!("    {line}");
+            }
+        }
+    }
+
+    /// The local verdict for one examined PBO: a resolved origin, or a file
+    /// only the excluded pack publishes. `None` means the local caches
+    /// cannot place it.
+    fn local_line(
+        &self,
+        pbo: &str,
+        path: &Path,
+        origin: Option<&ResolvedOrigin>,
+        use_colour: bool,
+    ) -> Option<(ReportOrigin, String)> {
+        if let Some(origin) = origin {
+            return Some((
+                ReportOrigin::Local,
+                self.line(pbo, path, origin, use_colour),
+            ));
+        }
+        let pack_id = self.pack_only.get(pbo)?;
+        Some((ReportOrigin::Pack, pack_line(pbo, pack_id, use_colour)))
+    }
+
+    /// The verdict line for one PBO the local pass placed.
+    fn line(&self, pbo: &str, path: &Path, origin: &ResolvedOrigin, use_colour: bool) -> String {
         let id = &origin.id;
-        let meta = mod_dirs
+        let meta = self
+            .mod_dirs
             .iter()
             .find(|d| &d.id == id)
             .map(|d| get_mod_metadata(&d.path))
@@ -234,7 +536,8 @@ pub fn investigate(
         } else {
             meta.name
         };
-        let differs = manifest_index
+        let differs = self
+            .manifest_index
             .as_ref()
             .map(|index| {
                 version_note(
@@ -242,12 +545,12 @@ pub fn investigate(
                     origin,
                     pbo,
                     path,
-                    digests.get(path).map(|(sha, _)| sha),
+                    self.digests.get(path).map(|(sha, _)| sha),
                 )
             })
             .unwrap_or_default();
         if origin.is_pack {
-            println!(
+            format!(
                 "  {} {} -> {} ({}) {} [pack: prefix {} — verify source]{}",
                 paint(use_colour, C_GREEN, "[PACK]"),
                 pbo,
@@ -256,9 +559,10 @@ pub fn investigate(
                 workshop_url(id),
                 origin.prefix.as_deref().unwrap_or("unknown"),
                 differs
-            );
+            )
         } else {
-            let confirmed = hash_hits
+            let confirmed = self
+                .hash_hits
                 .get(pbo)
                 .map(|(_, path, shared)| {
                     let extra = if *shared > 1 {
@@ -269,7 +573,7 @@ pub fn investigate(
                     format!(" [content hash: {path}{extra}]")
                 })
                 .unwrap_or_default();
-            println!(
+            format!(
                 "  {} {} -> {} ({}) {}{}{}",
                 paint(use_colour, C_GREEN, "[RESOLVED]"),
                 pbo,
@@ -278,40 +582,74 @@ pub fn investigate(
                 workshop_url(id),
                 confirmed,
                 differs
-            );
+            )
         }
     }
-    if unknown_count > 0 {
-        println!(
-            "\n{} PBO(s) could not be matched to any Workshop cache entry.",
-            unknown_count
-        );
-        println!("They may come from a deleted or private mod, or be manually placed.");
-    }
+}
 
-    if !online {
-        return Ok(());
+/// The Workshop id of the pack being investigated. Three signals, in order:
+/// the current directory is itself a Workshop folder; `meta.cpp` declares a
+/// `publishedid`; or one installed item publishes at least half of this
+/// pack's PBO names, with at least [`COVERAGE_MIN_NAMES`] of them.
+fn pack_identity(
+    caches: &[PathBuf],
+    root: &Path,
+    index: Option<&WorkshopIndex>,
+    names: &[String],
+) -> Option<String> {
+    if let Some(id) = self_workshop_id(caches) {
+        return Some(id);
     }
+    if let Some(id) = declared_pack_id(root) {
+        return Some(id);
+    }
+    index.and_then(|index| index.items_covering(names))
+}
 
-    let examined: Vec<(String, PathBuf)> = results
-        .iter()
-        .map(|(name, path, _)| (name.clone(), path.clone()))
-        .collect();
-    check_workshop_visibility(&results);
-    let source = keyed.as_ref().map(|search| search as &dyn KeyedSearch);
-    resolve_identities(
-        &examined,
-        &hash_hits,
-        addons_dir,
-        &mod_dirs,
-        use_colour,
-        source,
-        OnlineOptions {
-            refresh,
-            self_id: self_id.as_deref(),
-        },
-    )?;
-    Ok(())
+/// The `publishedid` this folder declares in `meta.cpp`, if any.
+fn declared_pack_id(root: &Path) -> Option<String> {
+    get_mod_metadata(root)
+        .publishedid
+        .filter(|id| !id.is_empty())
+}
+
+/// True when the excluded pack publishes this file and nothing else does.
+fn pack_publishes_alone(entries: &[crate::workshop_manifest::IndexEntry], pack_id: &str) -> bool {
+    !entries.is_empty() && entries.iter().all(|entry| entry.published_id == pack_id)
+}
+
+/// The line for a file only the excluded pack publishes. It is that pack's
+/// own content, which is a fact worth printing, not a failed match.
+fn pack_line(pbo: &str, pack_id: &str, use_colour: bool) -> String {
+    format!(
+        "  {} {} - the pack's own file ({})",
+        paint(use_colour, C_YELLOW, "[PACK]"),
+        sanitize_for_terminal(pbo),
+        sanitize_for_terminal(pack_id)
+    )
+}
+
+/// The width a group of names is wrapped to inside the `Why` block.
+const WHY_WIDTH: usize = 72;
+
+/// Fill lines of comma-separated names, so a group of seventy stays
+/// readable instead of running off the terminal.
+fn wrap_names(names: &[&str], width: usize) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    let mut current = String::new();
+    for name in names {
+        if !current.is_empty() && current.len() + 2 + name.len() > width {
+            lines.push(std::mem::take(&mut current));
+        }
+        if !current.is_empty() {
+            current.push_str(", ");
+        }
+        current.push_str(name);
+    }
+    if !current.is_empty() {
+        lines.push(current);
+    }
+    lines
 }
 
 /// A note for a file whose bytes are not the copy Steam installed for its
@@ -351,45 +689,123 @@ fn version_note(
 /// is said about each. A PBO the store does not describe, or describes
 /// under another fingerprint, prints as unresolved and carries no name.
 fn investigate_report() -> Result<(), UksftaError> {
-    let addons_dir = Path::new("addons");
-    if !addons_dir.exists() {
-        return Err(UksftaError::Input("No addons/ directory".to_string()));
-    }
-
-    let store = load_store(&store_path());
-    if store.pbo.is_empty() {
-        println!("No cached resolutions. Run 'uksfta investigate --online' first.");
-        return Ok(());
-    }
-
-    let examined = examined_fingerprints(addons_dir);
-    if examined.is_empty() {
+    let local = local_pass(true, false)?;
+    if local.results.is_empty() {
         println!("No PBOs in addons/.");
         return Ok(());
     }
 
     let use_colour = stdout_is_tty();
-    let resolutions = report_resolutions(&store, &examined);
-    println!("\n{}", render_all(&resolutions, use_colour));
-    println!(
-        "\n{}",
-        render_summary(&summary_of(&resolutions), use_colour)
-    );
+    let store = load_store(&store_path());
+    println!("PBO origin report:");
+    println!("  {} PBO(s) examined", local.results.len());
+    local.print_updates();
+
+    let mut counts = ReportCounts::default();
+    let mut pending: Vec<&str> = Vec::new();
+    for (pbo, path, origin) in &local.results {
+        let verdict = local.local_line(pbo, path, origin.as_ref(), use_colour);
+        // Reading a fingerprint costs a file read, so only a file the local
+        // pass cannot place is looked up in the store.
+        let stored = if verdict.is_none() {
+            stored_line(&store, pbo, path, use_colour)
+        } else {
+            None
+        };
+        let reason = local.reasons.get(pbo).map(Unresolved::text);
+        let (kind, line) = report_line(pbo, verdict, stored, reason, use_colour);
+        if kind == ReportOrigin::Pending {
+            pending.push(pbo);
+        }
+        println!("{line}");
+        counts.add(kind);
+    }
+
+    if !pending.is_empty() {
+        local.print_why(&pending, use_colour);
+    }
+    println!("\n{}", counts.render(use_colour));
     Ok(())
 }
 
-/// Every PBO in addons/ with its current fingerprint, in file-name order.
-fn examined_fingerprints(addons_dir: &Path) -> Vec<(String, String)> {
-    let mut examined: Vec<(String, String)> = Vec::new();
-    for pbo in find_pbos(addons_dir) {
-        let Some(name) = pbo.file_name().map(|n| n.to_string_lossy().to_string()) else {
-            continue;
-        };
-        let fingerprint = pbo_fingerprint(&pbo).unwrap_or_default();
-        examined.push((name, fingerprint));
+/// Where one report line came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ReportOrigin {
+    Local,
+    Pack,
+    Stored,
+    Pending,
+}
+
+#[derive(Debug, Default)]
+struct ReportCounts {
+    local: usize,
+    pack: usize,
+    stored: usize,
+    pending: usize,
+}
+
+impl ReportCounts {
+    fn add(&mut self, origin: ReportOrigin) {
+        match origin {
+            ReportOrigin::Local => self.local += 1,
+            ReportOrigin::Pack => self.pack += 1,
+            ReportOrigin::Stored => self.stored += 1,
+            ReportOrigin::Pending => self.pending += 1,
+        }
     }
-    examined.sort();
-    examined
+
+    fn render(&self, use_colour: bool) -> String {
+        format!(
+            "{}\n  {} resolved from the local Workshop cache\n  {} the pack's own files\n  {} from stored decisions\n  {} not resolved yet",
+            paint(use_colour, C_GREEN, "Summary:"),
+            self.local,
+            self.pack,
+            self.stored,
+            self.pending
+        )
+    }
+}
+
+/// One report line. The local verdict wins, because it describes the bytes
+/// on disk now; a stored decision covers a file the caches lost; and a file
+/// with neither needs the online pass, with the local reason when there is
+/// one.
+fn report_line(
+    pbo: &str,
+    local: Option<(ReportOrigin, String)>,
+    stored: Option<String>,
+    reason: Option<String>,
+    use_colour: bool,
+) -> (ReportOrigin, String) {
+    if let Some(verdict) = local {
+        return verdict;
+    }
+    if let Some(line) = stored {
+        return (ReportOrigin::Stored, line);
+    }
+    let reason = reason
+        .map(|reason| format!(" ({reason})"))
+        .unwrap_or_default();
+    (
+        ReportOrigin::Pending,
+        format!(
+            "  {} {} - not resolved yet; run investigate --online{}",
+            paint(use_colour, C_RED, "[PENDING]"),
+            sanitize_for_terminal(pbo),
+            reason
+        ),
+    )
+}
+
+/// The stored decision for one file, when the store holds a confirmed
+/// record for exactly these bytes. Any other record is not an identity.
+fn stored_line(store: &IdentityStore, pbo: &str, path: &Path, use_colour: bool) -> Option<String> {
+    store.pbo.get(pbo)?;
+    let fingerprint = pbo_fingerprint(path).unwrap_or_default();
+    let item = report_resolutions(store, &[(pbo.to_string(), fingerprint)]).pop()?;
+    (item.resolution.status == ResolutionStatus::Confirmed)
+        .then(|| format!("  {}", render_resolution(&item, use_colour)))
 }
 
 /// The switches one online run needs: whether to drop stored decisions, and
@@ -806,6 +1222,299 @@ mod tests {
         assert_eq!(
             render_summary(&summary_of(&plan.confirmed), false),
             render_summary(&summary_of(&reported), false)
+        );
+    }
+
+    const PACK: &str = "3662499431";
+
+    fn entry(id: &str, name: &str) -> crate::workshop_manifest::IndexEntry {
+        crate::workshop_manifest::IndexEntry {
+            published_id: id.to_string(),
+            path: format!("Addons\\{name}"),
+            size: 100,
+        }
+    }
+
+    #[test]
+    fn a_file_only_the_pack_publishes_is_pack_content() {
+        assert!(pack_publishes_alone(&[entry(PACK, "pack_only.pbo")], PACK));
+        assert!(!pack_publishes_alone(
+            &[entry(PACK, "shared.pbo"), entry("3336740643", "shared.pbo")],
+            PACK
+        ));
+        assert!(!pack_publishes_alone(&[], PACK));
+    }
+
+    fn pass_with_pack_only(entries: &[(&str, &str)]) -> LocalPass {
+        LocalPass {
+            results: Vec::new(),
+            pack_only: entries
+                .iter()
+                .map(|(pbo, id)| (pbo.to_string(), id.to_string()))
+                .collect(),
+            reasons: HashMap::new(),
+            mod_dirs: Vec::new(),
+            manifest_index: None,
+            hash_hits: HashMap::new(),
+            digests: HashMap::new(),
+            excluded: Some(PACK.to_string()),
+        }
+    }
+
+    #[test]
+    fn a_pack_only_file_prints_as_pack_content_in_both_outputs() {
+        // `investigate` and `--report` both call `local_line`, so one test
+        // covers the pack line in each.
+        let pass = pass_with_pack_only(&[("121_SOAR_Gear.pbo", "3549882948")]);
+        let path = Path::new("addons").join("121_SOAR_Gear.pbo");
+
+        let (kind, line) = pass
+            .local_line("121_SOAR_Gear.pbo", &path, None, false)
+            .expect("the pack publishes this file");
+        assert_eq!(kind, ReportOrigin::Pack);
+        assert!(line.contains("the pack's own file (3549882948)"));
+        assert!(!line.contains("[UNKNOWN]"));
+
+        assert!(pass.local_line("other.pbo", &path, None, false).is_none());
+    }
+
+    #[test]
+    fn the_report_prefers_the_local_verdict_to_a_stored_one() {
+        let local = "  [RESOLVED] a.pbo -> [Bro] Milsim Structures (3336740643)";
+        let (kind, line) = report_line(
+            "a.pbo",
+            Some((ReportOrigin::Local, local.to_string())),
+            Some("  [confirmed] a.pbo -> \"Old\" (1)".to_string()),
+            None,
+            false,
+        );
+
+        assert_eq!(kind, ReportOrigin::Local);
+        assert_eq!(line, local);
+    }
+
+    #[test]
+    fn the_report_names_pack_content_instead_of_leaving_it_unknown() {
+        let (kind, line) = report_line(
+            "Bro_ModularWarehouse_Remaster.pbo",
+            Some((
+                ReportOrigin::Pack,
+                pack_line("Bro_ModularWarehouse_Remaster.pbo", PACK, false),
+            )),
+            None,
+            None,
+            false,
+        );
+
+        assert_eq!(kind, ReportOrigin::Pack);
+        assert_eq!(
+            line,
+            "  [PACK] Bro_ModularWarehouse_Remaster.pbo - the pack's own file (3662499431)"
+        );
+    }
+
+    #[test]
+    fn the_report_falls_back_to_the_stored_decision() {
+        let stored = "  [confirmed] a.pbo -> \"\" (3336740643) [content hash: x]";
+        let (kind, line) = report_line("a.pbo", None, Some(stored.to_string()), None, false);
+
+        assert_eq!(kind, ReportOrigin::Stored);
+        assert_eq!(line, stored);
+    }
+
+    #[test]
+    fn the_report_asks_for_an_online_run_when_nothing_is_known() {
+        let (kind, line) = report_line(
+            "a.pbo",
+            None,
+            None,
+            Some("no installed item publishes this file name".to_string()),
+            false,
+        );
+
+        assert_eq!(kind, ReportOrigin::Pending);
+        assert!(line.contains("not resolved yet; run investigate --online"));
+        assert!(line.contains("(no installed item publishes this file name)"));
+    }
+
+    #[test]
+    fn a_confirmed_record_describes_a_file_the_caches_lost() {
+        let dir = std::env::temp_dir().join("uksfta-report-stored-line");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("lost.pbo");
+        std::fs::write(&path, b"lost content").unwrap();
+        let pbo = ("lost.pbo".to_string(), path.clone());
+
+        let mut store = IdentityStore::empty();
+        record_run(
+            &mut store,
+            &[hash_resolution(&pbo, "42", "Addons\\lost.pbo", 1, &[])],
+            &[],
+            1_000,
+        );
+        assert!(stored_line(&store, "lost.pbo", &path, false).is_some());
+
+        // Other bytes are another file, and no record describes them.
+        std::fs::write(&path, b"changed content").unwrap();
+        assert!(stored_line(&store, "lost.pbo", &path, false).is_none());
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_declared_publishedid_names_the_pack() {
+        let dir = std::env::temp_dir().join("uksfta-report-pack-id");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("meta.cpp"), "publishedid = \"3462905403\";\n").unwrap();
+
+        assert_eq!(declared_pack_id(&dir).as_deref(), Some("3462905403"));
+        assert_eq!(
+            pack_identity(&[], &dir, None, &[]).as_deref(),
+            Some("3462905403")
+        );
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    fn manifest(name: &str, size: u64, byte: u8) -> crate::workshop_manifest::ManifestFile {
+        crate::workshop_manifest::ManifestFile {
+            path: format!("Addons\\{name}"),
+            size,
+            flags: 0,
+            sha_content: [byte; 20],
+        }
+    }
+
+    fn digest_of(path: &Path) -> HashMap<PathBuf, ([u8; 20], u64)> {
+        HashMap::from([(
+            path.to_path_buf(),
+            crate::workshop_manifest::sha1_and_size(path).expect("hash the fixture file"),
+        )])
+    }
+
+    #[test]
+    fn a_name_no_manifest_lists_says_the_source_mod_is_not_installed() {
+        let dir = std::env::temp_dir().join("uksfta-reason-unlisted");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("renamed.pbo");
+        std::fs::write(&path, b"a copy under a new name").unwrap();
+
+        let index = crate::workshop_manifest::from_mappings(vec![(
+            "111".to_string(),
+            vec![manifest("original.pbo", 23, 0x01)],
+        )]);
+        let cached = HashSet::new();
+
+        let reason =
+            unresolved_reason("renamed.pbo", &path, &cached, Some(&index), &HashMap::new());
+        assert_eq!(reason, Unresolved::Unlisted);
+        assert_eq!(reason.text(), "no installed item publishes this file name");
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_changed_file_whose_name_is_published_says_no_prefix_or_hash_matches() {
+        let dir = std::env::temp_dir().join("uksfta-reason-nomatch");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("grew.pbo");
+        let mut content = b"the installed bytes".to_vec();
+        let installed = content.len() as u64;
+        content.push(0);
+        std::fs::write(&path, &content).unwrap();
+
+        let index = crate::workshop_manifest::from_mappings(vec![(
+            "111".to_string(),
+            vec![manifest("grew.pbo", installed, 0x02)],
+        )]);
+        let cached = HashSet::new();
+
+        let reason = unresolved_reason("grew.pbo", &path, &cached, Some(&index), &digest_of(&path));
+        assert_eq!(reason, Unresolved::NoMatch);
+        assert_eq!(
+            reason.text(),
+            "the name is published, but no prefix or hash matches"
+        );
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_name_only_a_manifestless_item_lists_says_there_is_no_hash() {
+        let dir = std::env::temp_dir().join("uksfta-reason-legacy");
+        let folder = dir.join("3549882948").join("addons");
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("legacy.pbo");
+        std::fs::write(&path, b"no prefix in this header").unwrap();
+
+        // The item has no manifest, so nothing but the cache folder lists
+        // this name.
+        let index = crate::workshop_manifest::from_mappings(vec![(
+            "111".to_string(),
+            vec![manifest("other.pbo", 5, 0x03)],
+        )]);
+        let cached = HashSet::from(["legacy.pbo".to_string()]);
+
+        let reason = unresolved_reason("legacy.pbo", &path, &cached, Some(&index), &HashMap::new());
+        assert_eq!(reason, Unresolved::LegacyOnly);
+        assert_eq!(
+            reason.text(),
+            "only an item without a manifest lists this name"
+        );
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn an_unreadable_file_says_so_with_the_error() {
+        let path = std::env::temp_dir()
+            .join("uksfta-reason-missing")
+            .join("gone.pbo");
+        let cached = HashSet::new();
+
+        let reason = unresolved_reason("gone.pbo", &path, &cached, None, &HashMap::new());
+        match &reason {
+            Unresolved::Unreadable(error) => assert!(!error.is_empty()),
+            other => panic!("expected an unreadable reason, got {other:?}"),
+        }
+        assert!(reason.text().starts_with("unreadable: "));
+    }
+
+    #[test]
+    fn a_long_reason_group_wraps_instead_of_running_off_the_line() {
+        let names: Vec<String> = (0..40).map(|number| format!("file_{number}.pbo")).collect();
+        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+
+        let lines = wrap_names(&refs, 40);
+
+        assert!(lines.len() > 1);
+        assert!(lines.iter().all(|line| line.len() <= 40));
+        assert!(lines.concat().contains("file_0.pbo"));
+        assert!(lines.concat().contains("file_39.pbo"));
+    }
+
+    #[test]
+    fn the_pack_is_found_by_the_files_it_publishes() {
+        let mut pack_files: Vec<_> = (0..12)
+            .map(|number| manifest(&format!("pack_{number}.pbo"), 100, number as u8))
+            .collect();
+        pack_files.push(manifest("ace_common.pbo", 100, 0x40));
+        let index = crate::workshop_manifest::from_mappings(vec![
+            (PACK.to_string(), pack_files),
+            (
+                "3336740643".to_string(),
+                vec![manifest("ace_common.pbo", 100, 0x40)],
+            ),
+        ]);
+
+        let names: Vec<String> = (0..12)
+            .map(|number| format!("pack_{number}.pbo"))
+            .chain(["ace_common.pbo".to_string()])
+            .collect();
+
+        assert_eq!(
+            pack_identity(&[], Path::new("no-pack-here"), Some(&index), &names).as_deref(),
+            Some(PACK)
         );
     }
 }

@@ -165,7 +165,7 @@ uksfta investigate --all
 # Refresh the online resolution, then print the status lines
 uksfta investigate --report --online
 
-# Print the stored resolution lines with no network
+# Print the local origin lines, falling back to the stored decision, offline
 uksfta investigate --report
 
 # Upload the missing files, then remove extra PBOs
@@ -520,10 +520,16 @@ so a repacked copy still resolves to its original mod.
 
 When a PBO exists in multiple cache folders, the tool prefers the standalone mod
 over aggregate packs. It identifies a pack by its span of many distinct prefix
-roots. It reports a PBO with no matching copy as unknown.
+roots. It reports a PBO with no matching copy as unknown, with the reason, unless
+only the pack under investigation publishes it.
 
-Such a PBO may come from a deleted or private mod, or a manual copy. The tool
-flags a result whose best match is itself a pack as `[pack: verify source]`.
+The tool finds the pack under investigation three ways: the current folder is
+itself a Workshop item folder, `meta.cpp` declares a `publishedid`, or one
+installed item publishes at least half of the pack's PBO names, with at least
+ten names. That item is dropped as a candidate, and a file only it publishes
+prints as the pack's own content (`[PACK] <pbo> - the pack's own file (<id>)`).
+The tool flags a result whose best match is another pack as
+`[pack: verify source]`.
 
 With `--online`, the tool also calls Steam's `GetPublishedFileDetails` API (no key
 required) to report whether each origin still exists and who published it. The
@@ -651,24 +657,45 @@ name, guards it with the PBO fingerprint, and git ignores it. A record carries a
 title only when the tool confirmed the match.
 
 ```bash
-# Print the stored resolution lines, offline
+# Print each PBO's local origin, falling back to a stored decision
 uksfta investigate --report
 
 # Resolve first, then print (refreshes what the run reached)
 uksfta investigate --report --online
 ```
 
-`--report` reads `.uksfta/identities.json` and fingerprints every PBO in
-`addons/`, so it reads the PBO file contents as well. A PBO that the file
-does not describe, or describes under a different fingerprint because the
-file changed, prints `[unresolved]` with no query. A missing file prints
+`--report` runs the same local origin pass as `investigate` with no network, so
+the two agree on every file the local caches can place. A file the caches cannot
+place falls back to the decision in `.uksfta/identities.json`; a file with
+neither prints `[PENDING]` and asks for the online run. The exit is 0 either way.
+
+A file that only the pack under investigation publishes prints as that pack's
+own content, not as unknown:
 
 ```text
-No cached resolutions. Run 'uksfta investigate --online' first.
+[PACK] Bro_ModularWarehouse_Remaster.pbo - the pack's own file (3662499431)
 ```
 
-and exits 0. The store records which ranking produced each decision. A schema or
-score-version bump therefore discards the whole file instead of converting it.
+Every file that stays unresolved names its reason on the line, and a short
+`Why N file(s) are unresolved` block repeats the counts by reason with the file
+names, so a large pack stays readable:
+
+```text
+[UNKNOWN] renamed_copy.pbo - no installed item publishes this file name
+[UNKNOWN] 191_girp.pbo - the name is published, but no prefix or hash matches
+
+Why 2 file(s) are unresolved:
+  no installed item publishes this file name:
+    renamed_copy.pbo
+  the name is published, but no prefix or hash matches:
+    191_girp.pbo
+```
+
+The reasons are: no installed item publishes the name; the name is published but
+no prefix or hash matches; only an item without a manifest lists the name; and
+the file could not be read, with the error. The store records which ranking
+produced each decision. A schema or score-version bump therefore discards the
+whole file instead of converting it.
 
 The next `--online` run rebuilds the file from scratch. A `[rate-limited]` or
 `[no-result]` record retries on the next online run.

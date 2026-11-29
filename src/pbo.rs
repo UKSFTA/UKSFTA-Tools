@@ -47,6 +47,14 @@ fn parse_meta_cpp(path: &Path) -> ModCpp {
                     Some("name") => result.name = val,
                     _ => {}
                 }
+            } else if key_of(line) == Some("publishedid") {
+                // The game writes the id unquoted: `publishedid = 3662499431;`.
+                if let Some((_, value)) = line.split_once('=') {
+                    let value = value.trim().trim_end_matches(';').trim();
+                    if !value.is_empty() {
+                        result.publishedid = Some(value.to_string());
+                    }
+                }
             }
         }
     }
@@ -1737,6 +1745,21 @@ pub(crate) mod tests {
         let meta = parse_meta_cpp(&path);
         assert_eq!(meta.publishedid.as_deref(), Some("1234567890"));
         assert_eq!(meta.name, "Right");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn parse_meta_cpp_reads_the_unquoted_publishedid_the_game_writes() {
+        let dir = std::env::temp_dir().join("uksfta-pbo-metacpp-unquoted");
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("meta.cpp");
+        fs::write(
+            &path,
+            "protocol = 1;\npublishedid = 3662499431;\nname = \"Maps\";\n",
+        )
+        .unwrap();
+        let meta = parse_meta_cpp(&path);
+        assert_eq!(meta.publishedid.as_deref(), Some("3662499431"));
         fs::remove_dir_all(&dir).unwrap();
     }
 

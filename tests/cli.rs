@@ -326,6 +326,14 @@ fn isolated_steam(dir: &Path) -> Command {
     command
 }
 
+/// The isolated `HOME`, plus one Workshop cache item, so a resolving run
+/// finds a cache without reading the machine's Steam files.
+fn isolated_steam_with_cache(dir: &Path) -> Command {
+    let item = dir.join(".steam/steam/steamapps/workshop/content/107410/3549882948/addons");
+    fs::create_dir_all(&item).expect("create the fake Workshop cache");
+    isolated_steam(dir)
+}
+
 #[test]
 fn steam_search_without_a_key_exits_2_before_any_work() {
     let dir = TempDir::new().expect("temp dir");
@@ -347,6 +355,44 @@ fn steam_search_requires_the_online_flag() {
         .assert()
         .code(2)
         .stderr(predicate::str::contains("--online"));
+}
+
+#[test]
+fn a_report_without_a_store_still_describes_every_pbo() {
+    let dir = TempDir::new().expect("temp dir");
+    let addons = dir.path().join("addons");
+    fs::create_dir_all(&addons).expect("create addons");
+    write(&addons.join("orphan.pbo"), b"no readable prefix");
+
+    // No Workshop cache and no store under the isolated HOME: the report
+    // describes the file and asks for the online run, rather than exiting
+    // on the absent store.
+    isolated_steam(dir.path())
+        .args(["investigate", "--all", "--report"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("PBO origin report:"))
+        .stdout(predicate::str::contains(
+            "orphan.pbo - not resolved yet; run investigate --online",
+        ))
+        .stdout(predicate::str::contains("No cached resolutions").not());
+}
+
+#[test]
+fn an_unresolved_file_names_its_reason() {
+    let dir = TempDir::new().expect("temp dir");
+    let addons = dir.path().join("addons");
+    fs::create_dir_all(&addons).expect("create addons");
+    write(&addons.join("orphan.pbo"), b"no readable prefix");
+
+    isolated_steam_with_cache(dir.path())
+        .args(["investigate", "--all"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "[UNKNOWN] orphan.pbo - no installed item publishes this file name",
+        ))
+        .stdout(predicate::str::contains("Why 1 file(s) are unresolved:"));
 }
 
 #[test]
