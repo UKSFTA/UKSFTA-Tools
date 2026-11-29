@@ -7,6 +7,20 @@ This project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-11-29
+
+### Fixed
+
+- `investigate` and `identify` took the pack's own item from the Workshop
+  folder only. A source repository is not inside a cache, so `publishedid`
+  in `meta.cpp` was ignored and the pack's files confirmed against its own
+  published copy. The pack id is now read from `meta.cpp` as well.
+- `investigate --report` rendered a file the store has never held as
+  `no query, attempts=0`, which reads like a planning failure. It now says
+  `not resolved yet; run investigate --online`, and a stored decision that
+  points at the pack's own item says `the pack's own published item;
+  excluded`.
+
 ## [0.11.1] - 2026-11-28
 
 ### Fixed

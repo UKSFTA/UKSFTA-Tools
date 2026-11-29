@@ -31,8 +31,7 @@ use super::visibility::check_workshop_visibility;
 use crate::error::UksftaError;
 use crate::lock::load_lock;
 use crate::origin::{
-    build_mod_dirs, build_pbo_index, resolve_pbo_from_index, self_workshop_id, ModDir,
-    ResolvedOrigin,
+    build_mod_dirs, build_pbo_index, resolve_pbo_from_index, self_item_id, ModDir, ResolvedOrigin,
 };
 use crate::pbo::{get_mod_metadata, pbo_fingerprint, pbo_prefix, PboContent};
 use crate::pbo_hashes::PboHashes;
@@ -80,7 +79,7 @@ pub fn investigate(
 
     // If the current directory is itself a Workshop mod folder (e.g. we are
     // investigating a pack's own contents), exclude it as a candidate.
-    let self_id = self_workshop_id(&caches);
+    let self_id = self_item_id(&caches);
     if let Some(self_id) = self_id.as_deref() {
         println!(
             "Investigating Workshop mod {} — excluding it as a candidate.",
@@ -369,7 +368,19 @@ fn investigate_report() -> Result<(), UksftaError> {
     }
 
     let use_colour = stdout_is_tty();
-    let resolutions = report_resolutions(&store, &examined);
+    let mut resolutions = report_resolutions(&store, &examined);
+    if let Some(self_id) = self_item_id(&crate::steam::find_all_workshop_caches()) {
+        for resolution in &mut resolutions {
+            if resolution.resolution.id.as_deref() == Some(self_id.as_str()) {
+                resolution.resolution.status = ResolutionStatus::Unresolved;
+                resolution.resolution.id = None;
+                resolution.resolution.title = None;
+                resolution.resolution.query = None;
+                resolution.attempts.clear();
+                resolution.resolution.matched_by = vec!["self_pack".to_string()];
+            }
+        }
+    }
     println!("\n{}", render_all(&resolutions, use_colour));
     println!(
         "\n{}",

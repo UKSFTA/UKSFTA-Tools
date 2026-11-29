@@ -90,6 +90,26 @@ pub fn self_workshop_id(caches: &[PathBuf]) -> Option<String> {
     None
 }
 
+/// The pack's own published item, from `publishedid` in `meta.cpp`. A
+/// source repository is not inside a Workshop cache, so the folder check
+/// above cannot see it, and its own published copy must not match its files.
+pub fn self_pack_id() -> Option<String> {
+    let text = fs::read_to_string("meta.cpp").ok()?;
+    let rest = text.split("publishedid").nth(1)?;
+    let digits: String = rest
+        .chars()
+        .skip_while(|ch| !ch.is_ascii_digit())
+        .take_while(char::is_ascii_digit)
+        .collect();
+    (!digits.is_empty()).then_some(digits)
+}
+
+/// The item that must never be a candidate: the current Workshop folder, or
+/// the pack's own published id.
+pub fn self_item_id(caches: &[PathBuf]) -> Option<String> {
+    self_workshop_id(caches).or_else(self_pack_id)
+}
+
 /// The resolved origin of a PBO: the Workshop ID plus the prefix that
 /// identified it, and whether the match was itself an aggregate pack.
 #[derive(Debug, PartialEq, Clone)]

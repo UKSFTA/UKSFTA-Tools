@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use crate::error::UksftaError;
 use crate::origin::{
-    build_mod_dirs, build_pbo_index, resolve_pbo_from_index, self_workshop_id, ResolvedOrigin,
+    build_mod_dirs, build_pbo_index, resolve_pbo_from_index, self_item_id, ResolvedOrigin,
 };
 use crate::pbo::pbo_prefix;
 use crate::pbo_hashes::PboHashes;
@@ -34,7 +34,7 @@ pub fn identify() -> Result<(), UksftaError> {
     let mut mod_dirs = build_mod_dirs(&caches);
 
     // If the current directory is itself a Workshop mod folder, exclude it.
-    let self_id = self_workshop_id(&caches);
+    let self_id = self_item_id(&caches);
     if let Some(self_id) = self_id.as_deref() {
         mod_dirs.retain(|d| d.id != self_id);
     }

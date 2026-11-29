@@ -79,6 +79,28 @@ pub(crate) fn render_resolution(item: &PboResolution, use_colour: bool) -> Strin
         );
     }
 
+    // No stored decision and no attempt is not the same as a query that
+    // failed: the report was asked before the file was ever resolved.
+    if resolution.status == ResolutionStatus::Unresolved
+        && item.attempts.is_empty()
+        && resolution.query.is_none()
+    {
+        let why = if resolution
+            .matched_by
+            .iter()
+            .any(|signal| signal == "self_pack")
+        {
+            "the pack's own published item; excluded"
+        } else {
+            "not resolved yet; run investigate --online"
+        };
+        return format!(
+            "{} {} - {why}",
+            paint(use_colour, C_RED, "[unresolved]"),
+            pbo
+        );
+    }
+
     let colour = match resolution.status {
         ResolutionStatus::Ambiguous => C_YELLOW,
         _ => C_RED,
@@ -223,6 +245,20 @@ mod tests {
             },
             candidates: Vec::new(),
         }
+    }
+
+    #[test]
+    fn an_unattempted_record_says_so_and_not_no_query() {
+        let mut item = item(ResolutionStatus::Unresolved, None);
+        item.attempts.clear();
+        item.resolution.query = None;
+        item.resolution.matched_by.clear();
+        let line = render_resolution(&item, false);
+        assert!(line.contains("not resolved yet"), "{line}");
+
+        item.resolution.matched_by = vec!["self_pack".to_string()];
+        let line = render_resolution(&item, false);
+        assert!(line.contains("the pack's own published item"), "{line}");
     }
 
     #[test]
