@@ -327,6 +327,7 @@ fn isolated_steam(dir: &Path) -> Command {
     command
         .env("HOME", dir)
         .env("USERPROFILE", dir)
+        .env("UKSFTA_STEAM_ROOT", dir.join(".steam/steam"))
         .env_remove("STEAM_API_KEY");
     command
 }

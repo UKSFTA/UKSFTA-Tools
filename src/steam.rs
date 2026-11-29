@@ -171,7 +171,17 @@ fn steam_registry_path() -> Option<PathBuf> {
     })
 }
 
+/// The Steam root to use. `UKSFTA_STEAM_ROOT` names one explicitly, which
+/// covers a portable install and lets a test point at a fixture: the
+/// platform home lookup cannot be redirected on Windows.
 fn steam_root() -> Option<PathBuf> {
+    if let Some(root) = std::env::var_os("UKSFTA_STEAM_ROOT") {
+        let root = PathBuf::from(root);
+        if root.join("steamapps").exists() {
+            return Some(root);
+        }
+    }
+
     #[cfg(any(target_os = "windows", target_os = "linux"))]
     {
         // Windows registry path (also reachable from WSL via interop).

@@ -18,10 +18,9 @@ This project uses [Semantic Versioning](https://semver.org/).
   back to a stored decision, and says so when neither exists.
 - Every unresolved file names its reason, and a `Why N file(s) are
   unresolved` block groups the names, so a large pack stays readable.
-- A Steam root that the Windows registry does not name is now found under
-  the Windows home, which also makes the Workshop-cache test fixtures
-  work on Windows. The isolated test profile sets `USERPROFILE` as well as
-  `HOME`.
+- `UKSFTA_STEAM_ROOT` names the Steam root to use, which covers a portable
+  install and makes the Workshop-cache fixtures work on every platform; the
+  Windows home lookup cannot be redirected with an environment variable.
 
 ### Added
 
