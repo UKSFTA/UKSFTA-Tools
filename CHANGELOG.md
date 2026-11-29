@@ -7,6 +7,29 @@ This project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.4] - 2026-11-29
+
+### Added
+
+- `server --dry-run` prints the pending change and an estimate of how long it
+  will take: `change: 9 file(s), 878.0 MB to upload; 43 to remove`, then
+  `estimate:` with `h:mm:ss` or `m:ss` and the rate it used. An empty change
+  prints no estimate.
+- `server --dry-run --probe` measures the link with the existing probe before
+  estimating, and sends no pack file. The rate and the per-file cost are kept
+  in `.uksfta/link-rates.json`, keyed by destination and remote root, so a
+  later dry run estimates without contacting the server. A measurement older
+  than 30 days is still shown, marked `stale` with the command to refresh it.
+- The estimate is pending bytes divided by the measured whole-file rate plus
+  files times the probe-derived per-file cost. At the real link's 1.7 MB/s a
+  15 GB pack estimates 2:27:04, which a test asserts.
+
+### Fixed
+
+- `curve25519-dalek` 5.1.0 for RUSTSEC-2026-0620: the AVX-512 backend could
+  compute an incorrect scalar multiplication. This build does not enable that
+  backend, and the update clears the advisory.
+
 ## [0.11.3] - 2026-11-29
 
 ### Fixed
