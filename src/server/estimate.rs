@@ -367,6 +367,15 @@ pub(crate) fn no_rate_line(destination: &str, root: &str) -> String {
     )
 }
 
+/// The line a dry run prints when no rate is known and its own probe just
+/// failed. It must not advise the probe again: the advice is the rate a
+/// real upload records.
+pub(crate) fn no_rate_after_probe_line(destination: &str, root: &str) -> String {
+    format!(
+        "estimate: no rate is known for {destination} root {root}; the rate is recorded from a real upload, so the next dry run estimates once an upload succeeds"
+    )
+}
+
 /// A coarse age, in the largest whole unit that fits.
 pub(crate) fn age_text(measured_at: u64, now: u64) -> String {
     let age = now.saturating_sub(measured_at);
@@ -553,6 +562,14 @@ mod tests {
         let line = no_rate_line("file@host", "/srv/mod");
         assert!(line.contains("no rate is known for file@host root /srv/mod"));
         assert!(line.contains("--dry-run --probe"));
+    }
+
+    #[test]
+    fn a_failed_probe_advises_a_real_upload_and_not_the_probe_again() {
+        let line = no_rate_after_probe_line("file@host", "/srv/mod");
+        assert!(line.contains("no rate is known for file@host root /srv/mod"));
+        assert!(line.contains("the rate is recorded from a real upload"));
+        assert!(!line.contains("--probe"), "{line}");
     }
 
     #[test]

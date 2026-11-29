@@ -1555,11 +1555,15 @@ term is zero; the whole-file sender derives one from its fastest file.
 
 If `--probe` cannot authenticate, the probe is a warning and not a failure.
 The system `sftp` path may still reach the server, and the change is still
-planned and estimated:
+planned and estimated. The estimate then names where a rate comes from, and
+does not send the reader back to the command that just failed:
 
 ```text
 Warning: probe: no key file or ssh-agent identity could authenticate ...; the link rate is recorded from a real upload, so the next dry run estimates once an upload has succeeded
+estimate: no rate is known for user@host root /; the rate is recorded from a real upload, so the next dry run estimates once an upload succeeds
 ```
+
+A dry run that did not probe still advises `--probe`.
 
 A `status:` line closes a run that found differences, and the exit is 1. The
 word `Error:` stays for a failure that exits 2:

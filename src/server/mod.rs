@@ -853,6 +853,7 @@ fn report_dry_run(
             opts, verifier, settings, plan, jobs, options, &mut store, now,
         )
     });
+    let probe_failed = warning.is_some();
     if let Some(warning) = warning {
         eprintln!("{warning}");
     }
@@ -864,6 +865,7 @@ fn report_dry_run(
             &settings.root,
             plan,
             probed.as_ref(),
+            probe_failed,
             now,
         ),
     );
@@ -897,19 +899,29 @@ fn probe_failure_warning(error: &UksftaError) -> String {
 
 /// The estimate a dry run prints: the record the probe just made, else the
 /// stored record for this link, else the line that asks for a measurement.
+/// The estimate a dry run prints: the record the probe just made, else the
+/// stored record for this link, else the line that says where a rate comes
+/// from. A probe that was attempted and failed must not send the reader
+/// back to the command that just failed, so the advice follows the failure
+/// rather than the missing rate.
 fn estimate_or_no_rate(
     store: &estimate::RateStore,
     destination: &str,
     root: &str,
     plan: &Plan,
     probed: Option<&estimate::StoredRate>,
+    probe_failed: bool,
     now: u64,
 ) -> String {
     let rate = probed
         .cloned()
         .or_else(|| estimate::find(store, destination, root).cloned());
     let Some(rate) = rate else {
-        return estimate::no_rate_line(destination, root);
+        return if probe_failed {
+            estimate::no_rate_after_probe_line(destination, root)
+        } else {
+            estimate::no_rate_line(destination, root)
+        };
     };
     let estimate = estimate::estimate(plan, &rate);
     estimate::estimate_line(&estimate, &rate, destination, root, now, probed.is_some())
@@ -2343,20 +2355,43 @@ mod tests {
             "{warning}"
         );
 
-        // The command still prints the estimate it can: with no stored rate,
-        // the line that asks for a measurement.
+        // The command still prints the estimate it can. With no stored rate
+        // and a probe that just failed, the advice is the upload, never the
+        // command that failed above it.
         let line = estimate_or_no_rate(
             &estimate::RateStore::default(),
             "file@host",
             "/srv",
             &estimate_plan(),
             rate.as_ref(),
+            true,
             1_000,
         );
         assert!(
             line.starts_with("estimate: no rate is known for file@host root /srv"),
             "{line}"
         );
+        assert!(
+            line.contains("the rate is recorded from a real upload"),
+            "{line}"
+        );
+        assert!(!line.contains("--probe"), "{line}");
+    }
+
+    #[test]
+    fn a_plain_dry_run_still_advises_the_probe() {
+        let line = estimate_or_no_rate(
+            &estimate::RateStore::default(),
+            "file@host",
+            "/srv",
+            &estimate_plan(),
+            None,
+            false,
+            1_000,
+        );
+
+        assert!(line.contains("--dry-run --probe"), "{line}");
+        assert!(!line.contains("recorded from a real upload"), "{line}");
     }
 
     #[test]
@@ -2385,6 +2420,7 @@ mod tests {
             "/srv",
             &estimate_plan(),
             rate.as_ref(),
+            true,
             1_120,
         );
         assert!(line.starts_with("estimate: 00:30 "), "{line}");
@@ -2430,6 +2466,7 @@ mod tests {
             "/srv",
             &estimate_plan(),
             rate.as_ref(),
+            false,
             1_020,
         );
         assert!(line.starts_with("estimate: 00:30 "), "{line}");
