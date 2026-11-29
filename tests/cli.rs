@@ -134,7 +134,29 @@ fn verify_without_a_lock_exits_two_and_names_the_lock_file() {
         .arg("verify")
         .assert()
         .code(2)
-        .stderr(predicate::str::contains("mods.lock"));
+        .stderr(predicate::str::contains("mods.lock"))
+        .stderr(predicate::str::starts_with("Error:"));
+}
+
+#[test]
+fn a_check_that_finds_a_problem_is_a_status_and_exits_one() {
+    let dir = TempDir::new().expect("temp dir");
+    fs::create_dir(dir.path().join("addons")).expect("create addons");
+    write(
+        &dir.path().join("mods.lock"),
+        br#"{"version":1,"mods":{
+            "2222222222":{"name":"Missing Mod","files":["addons/Absent.pbo"]}
+        }}"#,
+    );
+
+    // A check ran and found a difference: exit 1, and the word is a status,
+    // not an error.
+    uksfta(dir.path())
+        .arg("verify")
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("status: 1 PBOs missing"))
+        .stderr(predicate::str::contains("Error:").not());
 }
 
 #[test]

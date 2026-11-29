@@ -64,8 +64,10 @@ pub(crate) struct StoredRate {
     pub per_file_seconds: f64,
     /// The upload path the rate belongs to, for the reader.
     pub rate_source: String,
-    /// Every rate the probe measured, so a later run can compare.
-    pub probe: ProbeRecord,
+    /// Every rate the probe measured, so a later run can compare. Absent
+    /// from a record an upload made, which measures one rate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probe: Option<ProbeRecord>,
 }
 
 /// The probe rates, as measured, in millions of bytes per second.
@@ -161,11 +163,76 @@ pub(crate) fn record(
         bytes_per_second,
         per_file_seconds,
         rate_source,
-        probe: ProbeRecord::from(probe),
+        probe: Some(ProbeRecord::from(probe)),
     };
+    upsert(store, entry)
+}
+
+/// The fewest bytes an upload must move before its rate is worth keeping.
+/// A shorter transfer measures the handshake, not the link.
+pub(crate) const MIN_UPLOAD_BYTES: u64 = 10 * 1024 * 1024;
+
+/// One finished upload, as the store needs it.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Attempt<'a> {
+    /// The bytes the attempt set out to send.
+    pub bytes: u64,
+    pub seconds: f64,
+    pub files: usize,
+    /// The fastest single file's own throughput, when the attempt measured
+    /// one for each file. Zero when it did not.
+    pub peak_bytes_per_second: f64,
+    /// The path that carried the attempt.
+    pub source: &'a str,
+}
+
+/// Record a finished upload attempt. A failed, partial or short attempt
+/// records nothing: a half-finished transfer would flatter the estimate.
+/// The record has the same shape and maths as a probe's, so a dry run
+/// cannot tell the two apart except by the age and the source it prints.
+pub(crate) fn record_attempt(
+    store: &mut RateStore,
+    destination: &str,
+    root: &str,
+    attempt: &Attempt<'_>,
+    success: bool,
+    now: u64,
+) -> Option<StoredRate> {
+    if !success || attempt.bytes < MIN_UPLOAD_BYTES || attempt.seconds <= 0.0 || attempt.files == 0
+    {
+        return None;
+    }
+    let entry = StoredRate {
+        destination: destination.to_string(),
+        root: root.to_string(),
+        measured_at: now,
+        bytes_per_second: attempt.bytes as f64 / attempt.seconds,
+        per_file_seconds: per_file_from_attempt(attempt),
+        rate_source: attempt.source.to_string(),
+        probe: None,
+    };
+    upsert(store, entry)
+}
+
+/// The per-file term, measured the way the probe measures it: the attempt's
+/// wall clock less its bytes at the attempt's fastest stream rate, shared
+/// over its files. The system client reports the bytes and the clock but no
+/// per-file rate, so its term is zero and the line says which path the rate
+/// came from.
+fn per_file_from_attempt(attempt: &Attempt<'_>) -> f64 {
+    if attempt.peak_bytes_per_second <= 0.0 || attempt.files == 0 {
+        return 0.0;
+    }
+    let payload_seconds = attempt.bytes as f64 / attempt.peak_bytes_per_second;
+    ((attempt.seconds - payload_seconds) / attempt.files as f64).max(0.0)
+}
+
+/// Replace the entry for one link. A record is never added to another: the
+/// newest measurement of a link wins.
+fn upsert(store: &mut RateStore, entry: StoredRate) -> Option<StoredRate> {
     store
         .rates
-        .retain(|rate| !(rate.destination == destination && rate.root == root));
+        .retain(|rate| !(rate.destination == entry.destination && rate.root == entry.root));
     store.rates.push(entry.clone());
     store.rates.sort_by(|left, right| {
         (&left.destination, &left.root).cmp(&(&right.destination, &right.root))
@@ -300,6 +367,15 @@ pub(crate) fn no_rate_line(destination: &str, root: &str) -> String {
     )
 }
 
+/// The line a dry run prints when no rate is known and its own probe just
+/// failed. It must not advise the probe again: the advice is the rate a
+/// real upload records.
+pub(crate) fn no_rate_after_probe_line(destination: &str, root: &str) -> String {
+    format!(
+        "estimate: no rate is known for {destination} root {root}; the rate is recorded from a real upload, so the next dry run estimates once an upload succeeds"
+    )
+}
+
 /// A coarse age, in the largest whole unit that fits.
 pub(crate) fn age_text(measured_at: u64, now: u64) -> String {
     let age = now.saturating_sub(measured_at);
@@ -365,14 +441,14 @@ mod tests {
             bytes_per_second,
             per_file_seconds,
             rate_source: "whole-file sender".to_string(),
-            probe: ProbeRecord {
+            probe: Some(ProbeRecord {
                 system_mbps: 1.0,
                 system_jobs: 1,
                 native_one_mbps: 1.7,
                 native_two_mbps: 3.0,
                 native_whole_mbps: 1.7,
                 read_mbps: 10.0,
-            },
+            }),
         }
     }
 
@@ -486,6 +562,14 @@ mod tests {
         let line = no_rate_line("file@host", "/srv/mod");
         assert!(line.contains("no rate is known for file@host root /srv/mod"));
         assert!(line.contains("--dry-run --probe"));
+    }
+
+    #[test]
+    fn a_failed_probe_advises_a_real_upload_and_not_the_probe_again() {
+        let line = no_rate_after_probe_line("file@host", "/srv/mod");
+        assert!(line.contains("no rate is known for file@host root /srv/mod"));
+        assert!(line.contains("the rate is recorded from a real upload"));
+        assert!(!line.contains("--probe"), "{line}");
     }
 
     #[test]
@@ -612,5 +696,201 @@ mod tests {
         assert_eq!(age_text(100, 100 + 3600), "1 hour ago");
         assert_eq!(age_text(100, 100 + 3 * 86_400), "3 days ago");
         assert_eq!(age_text(200, 100), "0 seconds ago");
+    }
+
+    fn attempt(bytes: u64, seconds: f64, files: usize, peak: f64) -> Attempt<'static> {
+        Attempt {
+            bytes,
+            seconds,
+            files,
+            peak_bytes_per_second: peak,
+            source: "whole-file sender",
+        }
+    }
+
+    #[test]
+    fn a_successful_upload_becomes_the_rate_the_next_estimate_uses() {
+        // 1.9 GB in 1118 s is about 1.70 MB/s, the real link.
+        let bytes = 1_900_000_000;
+        let seconds = 1118.0;
+        let mut store = RateStore::default();
+        let recorded = record_attempt(
+            &mut store,
+            "file@host",
+            "/srv/mod",
+            &attempt(bytes, seconds, 53, 0.0),
+            true,
+            5_000,
+        )
+        .expect("a finished upload records its rate");
+
+        assert!((recorded.bytes_per_second - bytes as f64 / seconds).abs() < 0.001);
+        assert_eq!(recorded.measured_at, 5_000);
+        assert_eq!(recorded.rate_source, "whole-file sender");
+        assert!(recorded.probe.is_none());
+
+        // The dry run that follows reads the same record and estimates the
+        // same plan from it.
+        let plan = plan(&[(bytes, "/r/big.pbo")], &[]);
+        let estimate = estimate(&plan, &recorded);
+        assert!((estimate.seconds - seconds).abs() < 0.001);
+        let line = estimate_line(&estimate, &recorded, "file@host", "/srv/mod", 5_060, false);
+        assert!(line.contains("1.70 MB/s"), "{line}");
+        assert!(line.contains("measured 1 minute ago"), "{line}");
+    }
+
+    #[test]
+    fn a_failed_attempt_records_nothing() {
+        let mut store = RateStore::default();
+        assert!(record_attempt(
+            &mut store,
+            "file@host",
+            "/srv/mod",
+            &attempt(100_000_000, 60.0, 4, 0.0),
+            false,
+            5_000,
+        )
+        .is_none());
+        assert!(store.rates.is_empty());
+    }
+
+    #[test]
+    fn an_attempt_below_the_floor_records_nothing() {
+        let mut store = RateStore::default();
+        assert!(record_attempt(
+            &mut store,
+            "file@host",
+            "/srv/mod",
+            &attempt(MIN_UPLOAD_BYTES - 1, 60.0, 4, 0.0),
+            true,
+            5_000,
+        )
+        .is_none());
+        assert!(store.rates.is_empty());
+
+        assert!(record_attempt(
+            &mut store,
+            "file@host",
+            "/srv/mod",
+            &attempt(MIN_UPLOAD_BYTES, 60.0, 4, 0.0),
+            true,
+            5_000,
+        )
+        .is_some());
+    }
+
+    #[test]
+    fn an_attempt_with_no_elapsed_time_or_no_files_records_nothing() {
+        let mut store = RateStore::default();
+        assert!(record_attempt(
+            &mut store,
+            "file@host",
+            "/srv/mod",
+            &attempt(100_000_000, 0.0, 4, 0.0),
+            true,
+            5_000,
+        )
+        .is_none());
+        assert!(record_attempt(
+            &mut store,
+            "file@host",
+            "/srv/mod",
+            &attempt(100_000_000, 60.0, 0, 0.0),
+            true,
+            5_000,
+        )
+        .is_none());
+    }
+
+    #[test]
+    fn the_recorded_terms_match_the_attempt_arithmetic() {
+        // Ten files, 20 MB, 20 s. The fastest file moves 2 MB/s, so the
+        // payload time is 10 s and the remaining 10 s is one second a file.
+        let mut store = RateStore::default();
+        let recorded = record_attempt(
+            &mut store,
+            "file@host",
+            "/srv/mod",
+            &attempt(20_000_000, 20.0, 10, 2_000_000.0),
+            true,
+            5_000,
+        )
+        .expect("the attempt clears the floor");
+
+        assert!((recorded.bytes_per_second - 1_000_000.0).abs() < 0.001);
+        assert!((recorded.per_file_seconds - 1.0).abs() < 0.001);
+
+        let plan = plan(&[(20_000_000, "/r/a.pbo")], &[]);
+        let estimate = estimate(&plan, &recorded);
+        assert!((estimate.seconds - (20.0 + 1.0)).abs() < 0.001);
+    }
+
+    #[test]
+    fn a_single_file_attempt_has_no_per_file_term() {
+        let mut store = RateStore::default();
+        let recorded = record_attempt(
+            &mut store,
+            "file@host",
+            "/srv/mod",
+            &attempt(20_000_000, 10.0, 1, 2_000_000.0),
+            true,
+            5_000,
+        )
+        .unwrap();
+
+        // Its only stream rate is its own rate, so the residual is nothing.
+        assert_eq!(recorded.per_file_seconds, 0.0);
+    }
+
+    #[test]
+    fn the_system_batch_records_bytes_and_clock_without_a_per_file_term() {
+        // The system client reports the batch's bytes and wall clock, not a
+        // rate for each file, so the term is zero and the source says the
+        // path the figure came from.
+        let mut store = RateStore::default();
+        let mut system = attempt(15_000_000, 30.0, 6, 0.0);
+        system.source = "system batch";
+        let recorded =
+            record_attempt(&mut store, "file@host", "/srv/mod", &system, true, 1).unwrap();
+
+        assert!((recorded.bytes_per_second - 500_000.0).abs() < 0.001);
+        assert_eq!(recorded.per_file_seconds, 0.0);
+        assert_eq!(recorded.rate_source, "system batch");
+    }
+
+    #[test]
+    fn an_upload_record_survives_a_round_trip_and_replaces_the_probe_rate() {
+        let dir = std::env::temp_dir().join("uksfta-rate-upload-round-trip");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("link-rates.json");
+        let probe = Probe {
+            system_mbps: 1.2,
+            system_jobs: 2,
+            native_one_mbps: 2.0,
+            native_two_mbps: 3.0,
+            native_whole_mbps: 1.7,
+            read_mbps: 20.0,
+        };
+
+        let mut store = RateStore::default();
+        record(&mut store, "file@host", "/srv/mod", &probe, 1_000);
+        record_attempt(
+            &mut store,
+            "file@host",
+            "/srv/mod",
+            &attempt(20_000_000, 20.0, 10, 2_000_000.0),
+            true,
+            2_000,
+        );
+        save(&path, &store).unwrap();
+
+        let loaded = load(&path);
+        assert_eq!(loaded.rates.len(), 1);
+        let rate = find(&loaded, "file@host", "/srv/mod").unwrap();
+        assert_eq!(rate.measured_at, 2_000);
+        assert!(rate.probe.is_none());
+        assert!((rate.bytes_per_second - 1_000_000.0).abs() < 0.001);
+
+        std::fs::remove_dir_all(&dir).ok();
     }
 }
