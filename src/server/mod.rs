@@ -6,6 +6,7 @@
 mod cfgfile;
 mod config;
 mod doctor;
+mod estimate;
 mod hostkey;
 mod launch;
 mod limit;
@@ -75,6 +76,8 @@ pub struct ServerOptions {
     pub prune: bool,
     pub force_prune: bool,
     pub dry_run: bool,
+    /// Measure the link during a dry run.
+    pub probe: bool,
     pub require_signatures: bool,
     /// Upload attempts after the first. Zero means one attempt.
     pub retries: u8,
@@ -392,6 +395,17 @@ fn run_verify(opts: &ServerOptions, outcome: &mut Outcome) -> Result<(), UksftaE
     }
 
     if opts.dry_run {
+        report_dry_run(
+            opts,
+            &verifier,
+            &settings,
+            &plan,
+            jobs,
+            native::probe::Options {
+                segment: settings.segment.enabled,
+                native_whole: !opts.no_native_whole && !opts.native_whole && !opts.legacy_sftp,
+            },
+        )?;
         say(opts.json, "dry run: no changes made");
     } else if opts.upload {
         let upload_started = Instant::now();
@@ -811,9 +825,130 @@ fn probe_target(
 /// The digest the summary shows for a file that cannot be read.
 const MISSING_HASH: &str = "-";
 
+/// Print the pending change, then the duration estimate a dry run reports.
+///
+/// The estimate needs a measured rate. A stored rate covers a link that has
+/// been probed before. `--probe` measures it now with the same probe the
+/// upload uses, records the result, and prints the estimate from it. An
+/// empty change prints no estimate.
+fn report_dry_run(
+    opts: &ServerOptions,
+    verifier: &Verifier<'_>,
+    settings: &Settings,
+    plan: &Plan,
+    jobs: u8,
+    options: native::probe::Options,
+) -> Result<(), UksftaError> {
+    let pending = estimate::pending(plan);
+    say(opts.json, &estimate::change_line(&pending));
+    if pending.files == 0 {
+        return Ok(());
+    }
+
+    let path = estimate::store_path();
+    let mut store = estimate::load(&path);
+    let now = estimate::now_secs();
+    let probed = if opts.probe {
+        probe_link(
+            opts, verifier, settings, plan, jobs, options, &mut store, now,
+        )?
+    } else {
+        None
+    };
+    let just_probed = probed.is_some();
+    let rate =
+        probed.or_else(|| estimate::find(&store, &settings.destination, &settings.root).cloned());
+    let Some(rate) = rate else {
+        say(
+            opts.json,
+            &estimate::no_rate_line(&settings.destination, &settings.root),
+        );
+        return Ok(());
+    };
+    let estimate = estimate::estimate(plan, &rate);
+    say(
+        opts.json,
+        &estimate::estimate_line(
+            &estimate,
+            &rate,
+            &settings.destination,
+            &settings.root,
+            now,
+            just_probed,
+        ),
+    );
+    Ok(())
+}
+
+/// Measure the link with the upload probe and record the rate. The probe
+/// moves its own small files and removes them, so no pack file is sent.
+#[allow(clippy::too_many_arguments)]
+fn probe_link(
+    opts: &ServerOptions,
+    verifier: &Verifier<'_>,
+    settings: &Settings,
+    plan: &Plan,
+    jobs: u8,
+    options: native::probe::Options,
+    store: &mut estimate::RateStore,
+    now: u64,
+) -> Result<Option<estimate::StoredRate>, UksftaError> {
+    let Some(unit) = upload_units(plan).into_iter().max_by(|left, right| {
+        left.size
+            .cmp(&right.size)
+            .then_with(|| right.remote.cmp(&left.remote))
+    }) else {
+        return Ok(None);
+    };
+    let password = if opts.password_prompt {
+        Some(native::prompt_password(settings)?)
+    } else {
+        None
+    };
+    // The probe writes into the pack folder, so the folder must exist. A
+    // missing one is created, and the probe removes every file it adds.
+    if !plan.remote_exists {
+        say(
+            opts.json,
+            "probe: the pack folder is created for the probe; no pack file is sent",
+        );
+    }
+    match upload_dirs(plan) {
+        Ok(dirs) if !dirs.is_empty() => {
+            if let Err(error) = verifier.client.batch(&dirs) {
+                eprintln!("Warning: cannot create the remote directories: {error}");
+            }
+        }
+        Ok(_) => {}
+        Err(error) => eprintln!("Warning: {error}"),
+    }
+    let decision = native::probe::run_blocking(
+        settings,
+        Path::new("."),
+        &plan.id,
+        &unit,
+        password.as_ref(),
+        jobs,
+        options,
+    )?;
+    say(opts.json, &decision.rates_line());
+    let recorded = estimate::record(
+        store,
+        &settings.destination,
+        &settings.root,
+        &decision.probe,
+        now,
+    );
+    if recorded.is_some() {
+        estimate::save(&estimate::store_path(), store)?;
+    } else {
+        say(opts.json, "probe: the link returned no usable rate");
+    }
+    Ok(recorded)
+}
+
 /// The most parallel uploads the flag accepts.
 pub const MAX_JOBS: u8 = 8;
-
 /// The parallel uploads when `--jobs` is absent: one per core, at most eight.
 pub fn default_jobs() -> u8 {
     let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);

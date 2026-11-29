@@ -222,6 +222,9 @@ enum Commands {
         /// Print the plan without changing the server
         #[arg(long)]
         dry_run: bool,
+        /// Measure the link during a dry run and print a duration estimate
+        #[arg(long, requires = "dry_run")]
+        probe: bool,
         /// Fail when a PBO has no companion .bisign file
         #[arg(long)]
         require_signatures: bool,
@@ -490,6 +493,7 @@ fn run(cli: Cli) -> Result<(), UksftaError> {
             prune,
             force_prune,
             dry_run,
+            probe,
             require_signatures,
             retries,
             jobs,
@@ -544,6 +548,7 @@ fn run(cli: Cli) -> Result<(), UksftaError> {
                 prune,
                 force_prune,
                 dry_run,
+                probe,
                 require_signatures,
                 retries,
                 jobs,

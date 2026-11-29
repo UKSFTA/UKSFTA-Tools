@@ -25,3 +25,4 @@ mod store;
 mod visibility;
 
 pub use self::online::investigate;
+pub(crate) use self::render::format_elapsed;
