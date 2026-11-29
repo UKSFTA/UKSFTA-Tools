@@ -755,7 +755,7 @@ mod tests {
         assert_eq!(reported[1].resolution.query, None);
         let line = render_all(&reported[1..], false);
         assert!(line.starts_with("[unresolved] stranger.pbo "));
-        assert!(line.contains("no query"));
+        assert!(line.contains("not resolved yet"), "{line}");
         assert!(!line.contains(" -> "));
     }
 
