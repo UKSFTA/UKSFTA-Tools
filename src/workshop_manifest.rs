@@ -310,6 +310,10 @@ fn manifest_path(caches: &[PathBuf], manifest_id: &str) -> Option<PathBuf> {
 
 // --- Index ----------------------------------------------------------------
 
+/// The fewest PBO names an item must publish before it can be read as the
+/// pack under investigation. A smaller item is a mod that shares files.
+pub const COVERAGE_MIN_NAMES: usize = 10;
+
 /// One item that holds a file with the requested bytes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IndexEntry {
@@ -491,6 +495,35 @@ impl WorkshopIndex {
         entries.iter().find(|entry| {
             entry.published_id == id && path_basename(&entry.path).eq_ignore_ascii_case(name)
         })
+    }
+
+    /// The one item that publishes the most of `names`, when it publishes
+    /// at least half of them and at least [`COVERAGE_MIN_NAMES`].
+    ///
+    /// An item that holds most of a pack's own files is that pack. It must
+    /// never be named as the origin of one of them, so the caller drops it
+    /// from the index before resolving anything. A tie between equally
+    /// covering items resolves to the lowest id, so two runs agree.
+    pub fn items_covering(&self, names: &[String]) -> Option<String> {
+        let mut counts: HashMap<&str, usize> = HashMap::new();
+        for name in names {
+            let Some(entries) = self.by_name.get(&name.to_ascii_lowercase()) else {
+                continue;
+            };
+            let mut ids: Vec<&str> = entries
+                .iter()
+                .map(|entry| entry.published_id.as_str())
+                .collect();
+            ids.sort_unstable();
+            ids.dedup();
+            for id in ids {
+                *counts.entry(id).or_default() += 1;
+            }
+        }
+        let mut ranked: Vec<(&str, usize)> = counts.into_iter().collect();
+        ranked.sort_by(|left, right| right.1.cmp(&left.1).then_with(|| left.0.cmp(right.0)));
+        let (id, count) = *ranked.first()?;
+        (count >= COVERAGE_MIN_NAMES && count * 2 >= names.len()).then(|| id.to_string())
     }
 
     /// Candidate discovery for one file: its basename and its size.
@@ -1420,6 +1453,54 @@ mod tests {
         assert_eq!(name_only.ids(), vec!["222", "111"]);
 
         assert!(index.candidates("absent.pbo", 10).is_empty());
+    }
+
+    #[test]
+    fn the_item_covering_most_of_the_pack_names_is_the_pack() {
+        let mut pack_files: Vec<ManifestFile> = (0..12)
+            .map(|index| file(&format!("Addons\\pack_{index}.pbo"), 100, index as u8))
+            .collect();
+        pack_files.push(file("Addons\\ace_common.pbo", 100, 0x40));
+        let index = from_mappings(vec![
+            ("3662499431".to_string(), pack_files),
+            (
+                "3336740643".to_string(),
+                vec![file("Addons\\ace_common.pbo", 100, 0x40)],
+            ),
+        ]);
+
+        let names: Vec<String> = (0..12)
+            .map(|number| format!("pack_{number}.pbo"))
+            .chain(["ace_common.pbo".to_string()])
+            .collect();
+        assert_eq!(index.items_covering(&names).as_deref(), Some("3662499431"));
+    }
+
+    #[test]
+    fn a_small_overlap_never_names_a_pack() {
+        let index = from_mappings(vec![
+            (
+                "3662499431".to_string(),
+                (0..9)
+                    .map(|number| file(&format!("Addons\\pack_{number}.pbo"), 100, number as u8))
+                    .collect(),
+            ),
+            (
+                "3336740643".to_string(),
+                vec![file("Addons\\single.pbo", 100, 0x50)],
+            ),
+        ]);
+
+        // Nine names is below the floor, however completely it covers them.
+        let names: Vec<String> = (0..9).map(|number| format!("pack_{number}.pbo")).collect();
+        assert_eq!(index.items_covering(&names), None);
+
+        // Ten names, but the largest item publishes fewer than half.
+        let names: Vec<String> = (0..4)
+            .map(|number| format!("pack_{number}.pbo"))
+            .chain((0..6).map(|number| format!("mod_{number}.pbo")))
+            .collect();
+        assert_eq!(index.items_covering(&names), None);
     }
 
     #[test]
