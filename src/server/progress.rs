@@ -794,7 +794,9 @@ impl UploadProgress {
             return;
         };
         let row = &self.data[index];
-        let first = !row.feedback.swap(true, Ordering::Relaxed);
+        // A zero-byte file has no progress to show, so its acknowledgement
+        // must not earn it a bar, a percentage or a clock.
+        let first = row.size > 0 && !row.feedback.swap(true, Ordering::Relaxed);
         let done = add(&row.done, bytes);
         row.set_state(State::Uploading);
         let total = add(&self.done, bytes);
@@ -802,7 +804,7 @@ impl UploadProgress {
             if first {
                 bar.set_style(row_style(&self.layout.template(true)));
             }
-            bar.set_prefix(row_label(State::Uploading, true));
+            bar.set_prefix(row_label(State::Uploading, row.has_feedback()));
             bar.inc(bytes);
         }
         if let Some(bar) = &self.total_bar {
@@ -1427,6 +1429,56 @@ mod tests {
         distinct.sort();
         distinct.dedup();
         assert_eq!(distinct.len(), 4, "a row is listed once: {first:?}");
+    }
+
+    #[test]
+    fn a_zero_byte_row_never_shows_a_bar_a_percentage_or_a_clock() {
+        let units = [unit("LICENSE", 0), unit("a.pbo", 100)];
+        let rows = [("LICENSE".to_string(), 0), ("a.pbo".to_string(), 100)];
+        let view = UploadProgress::new(&units, Mode::Off);
+        let layout = RowLayout::new(&rows, 120);
+        let zero = "/srv/@1/addons/LICENSE";
+
+        // In flight, before any acknowledgement.
+        view.file_started(zero);
+        assert_eq!(view.data[0].state(), State::Uploading);
+        assert!(!view.data[0].has_feedback());
+        assert!(!layout.template(false).contains("{bar"), "no bar");
+        assert!(
+            !layout.template(false).contains("{percent"),
+            "no percentage"
+        );
+        assert!(!layout.template(false).contains("{eta"), "no clock");
+        assert_eq!(
+            layout.message("LICENSE", 0, None).trim_end(),
+            "LICENSE  0 B"
+        );
+
+        // Its zero-byte acknowledgement must not switch it to the bar.
+        view.advance(zero, 0);
+        assert!(!view.data[0].has_feedback(), "a zero-byte ack earns no bar");
+        assert!(view.layout.template(false).contains("{msg}"));
+
+        // And it stays that way when it completes.
+        view.file_done(zero, None);
+        let done = layout.message("LICENSE", 0, Some(0.1));
+        assert!(!done.contains("00:00"), "{done}");
+        assert!(!done.contains('%'), "{done}");
+        assert!(done.trim_end().ends_with("0.1 s"), "{done}");
+        assert_eq!(view.data[0].state(), State::Done);
+
+        // Every other row keeps its bar and its moving percentage.
+        let other = "/srv/@1/addons/a.pbo";
+        view.file_started(other);
+        view.advance(other, 40);
+        assert!(view.data[1].has_feedback());
+        let feedback = layout.template(view.data[1].has_feedback());
+        assert!(feedback.contains("{bar"), "{feedback}");
+        assert!(feedback.contains("{percent:>3}%"), "{feedback}");
+        assert_eq!(
+            percent_of(view.data[1].done.load(Ordering::Relaxed), 100),
+            40
+        );
     }
 
     #[test]
