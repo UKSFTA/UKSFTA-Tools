@@ -7,6 +7,16 @@ This project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.7] - 2026-11-30
+
+### Fixed
+
+- A zero-byte file flashed `uploading <file>  0 B ==== 100% 00:00:00` before
+  settling, because the row took the progress template on its first
+  acknowledged byte and a zero-byte file is acknowledged instantly. Such a
+  row now stays `sending <file>  0 B` and completes as
+  `done <file>  0 B`, with a duration only when one was measured.
+
 ## [0.11.6] - 2026-11-30
 
 ### Fixed
