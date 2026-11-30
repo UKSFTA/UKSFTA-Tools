@@ -1018,8 +1018,27 @@ the workers by size.
 
 An interactive upload shows one total bar, one row per planned file, and the
 per-connection rows that the segmented file expands into. The rows read
-`waiting`, `uploading` and `done`. The view is on by default when the output is a
-terminal and one worker runs.
+`waiting`, `sending`, `uploading` and `done`, in the plan's order (smallest
+file first, as the upload sends them). A row keeps its place for the whole
+run, so a file never moves or appears twice.
+
+A row names the file and its size. Only a row with byte feedback, which is the
+native whole-file and the segmented connection rows, shows a bar, a percentage
+and a clock. The system `sftp` batch reports a file only when its `put`
+returns, so its rows read `sending <file>  <size>` with no invented numbers.
+A finished row shows the duration the view measured, or its size alone when it
+saw no start.
+
+The name column is sized from the longest name in the plan and the terminal
+width. When the terminal is too narrow, the name is shortened with an ellipsis,
+never cut mid-word, and the numbers keep their column. Below 70 columns the
+view lays itself out for 70.
+
+The total keeps its percentage, its bytes and its elapsed clock. Its rate and
+ETA come from the bytes moved over the last ten seconds, with the whole-run
+average as the fallback until the window holds a sample, so the estimate never
+reads below the run's own average. Before any byte moves it shows `--` for the
+rate and `--:--` for the ETA rather than a zero.
 
 Use `--no-progress` to hide it. Use `--progress` when you redirect the output: it
 prints one plain line every five seconds, with no escape codes.
