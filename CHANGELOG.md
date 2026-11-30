@@ -7,6 +7,30 @@ This project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.6] - 2026-11-30
+
+### Fixed
+
+- The upload view invented numbers it did not have. A row in flight over the
+  system `sftp` batch printed `0%` and `00:00:00` for the whole send, because
+  the batch reports no per-file bytes, and a finished row printed `00:00:00`
+  because no per-file clock was measured. An in-flight row now reads
+  `sending <file>  <size>` with no percentage and no clock, and a completed
+  row shows its measured duration, or its size alone.
+- A row still `waiting` printed a percentage and a clock. It now shows its
+  name and size only.
+- Before any bytes moved the total printed `0 B/s` and `ETA 00:00:00`, which
+  reads as finished instantly. It now prints an unknown rate and `--:--`, and
+  computes a figure only once there is a sample: bytes over a ten-second
+  window, falling back to the run's average, so a burst of small files cannot
+  report a rate far below the transfer's own.
+- Rows were listed in completion order, small files first, and a file could
+  appear twice. The list now holds the plan's order for the whole run, one
+  row per file, and a row changes only its state and numbers.
+- File names were cut mid-word with the numbers running into them. The name
+  column is sized from the longest name in the plan within the terminal
+  width, and a name is shortened only when it cannot fit, with an ellipsis.
+
 ## [0.11.5] - 2026-11-29
 
 ### Fixed
