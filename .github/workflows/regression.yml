@@ -1,0 +1,71 @@
+name: Regression
+
+# The classes of defect that reached a release on 2026-11-29 and 2026-11-30
+# all needed the built binary, a real terminal and a real server, so no unit
+# test caught them. This job runs the binary against the throwaway fixture in
+# tools/sftp-test-server. It needs no Steam install, no game server and no
+# game repository.
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-regression-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Build the binary
+        run: cargo build --release --locked
+
+      # The image bakes a host key at build time, so the keys must exist
+      # before the build. keys/ is ignored by git and the script is safe to
+      # run again.
+      - name: Generate the fixture keys
+        run: ./tools/sftp-test-server/setup.sh
+
+      - name: Start the fixture
+        run: docker compose -f tools/sftp-test-server/docker-compose.yml up -d --build sftp
+
+      - name: Wait for the fixture port
+        run: |
+          for _ in $(seq 1 60); do
+            if (exec 3<>/dev/tcp/127.0.0.1/2222) 2>/dev/null; then
+              echo "port 2222 is open"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "port 2222 never opened" >&2
+          docker compose -f tools/sftp-test-server/docker-compose.yml logs sftp >&2
+          exit 1
+
+      - name: Run the regression checks
+        run: ./scripts/regression.sh target/release/uksfta
+
+      - name: Show the fixture log
+        if: failure()
+        run: docker compose -f tools/sftp-test-server/docker-compose.yml logs sftp
+
+      - name: Stop the fixture
+        if: always()
+        run: docker compose -f tools/sftp-test-server/docker-compose.yml down -v
