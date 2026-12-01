@@ -1026,12 +1026,14 @@ A row names the file and its size. Only a row with byte feedback, which is the
 native whole-file and the segmented connection rows, shows a bar, a percentage
 and a clock. The system `sftp` batch reports a file only when its `put`
 returns, so its rows read `sending <file>  <size>` with no invented numbers.
-A finished row shows the duration the view measured, or its size alone when it
-saw no start.
+A `waiting` row shows its name and size only, because the view has nothing to
+measure before the sender opens the file. A finished row shows the duration
+the view measured, or its size alone when it saw no start. A zero-byte file
+reads `sending <file>  0 B` and never a bar, a percentage or a clock.
 
 The name column is sized from the longest name in the plan and the terminal
-width. When the terminal is too narrow, the name is shortened with an ellipsis,
-never cut mid-word, and the numbers keep their column. Below 70 columns the
+width. A name is shortened with an ellipsis only when the terminal cannot hold
+it, never cut mid-word, and the numbers keep their column. Below 70 columns the
 view lays itself out for 70.
 
 The total keeps its percentage, its bytes and its elapsed clock. Its rate and
@@ -1544,9 +1546,9 @@ one-connection write rate, which is the handshake, open, close and rename.
 
 `--dry-run --probe` measures the link first with the upload probe. The probe
 moves a few small files under hidden names in the pack folder and removes
-every one of them. It sends no pack file. The measurement is stored in
-`.uksfta/link-rates.json`, keyed by destination and remote root, so a later
-dry run estimates without a connection:
+every one of them. It sends no pack file. The rate and the per-file cost are
+stored in `.uksfta/link-rates.json`, keyed by destination and remote root, so a
+later dry run estimates without a connection:
 
 ```text
 probe: system 1.71 MB/s (2 jobs), native one 1.74, native two 1.70, native whole 1.70, read 12.40
@@ -1818,6 +1820,11 @@ not guess paths:
 
 All library folders come from `libraryfolders.vdf`, so the tool finds extra
 libraries (on any drive or mount) automatically.
+
+`UKSFTA_STEAM_ROOT` names a Steam root explicitly, for a portable install or a
+root the platform lookup cannot see. The variable is used only when it holds a
+`steamapps` directory, so a wrong path falls back to the lookup above instead of
+failing. Library discovery then reads that root's `libraryfolders.vdf` as usual.
 
 ## Licence
 
