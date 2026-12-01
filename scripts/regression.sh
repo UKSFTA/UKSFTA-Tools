@@ -178,8 +178,11 @@ fi
 # (c) and (d) The view, under a real terminal. The system batch reports a
 # file only when its put returns, so the zero-byte row must say so and
 # carry no numbers the sender never gave.
+#
+# TERM is set explicitly: a runner starts with TERM=dumb, which tells the
+# view there is no terminal to draw on. A real terminal always names one.
 LOG=$WORK/upload.log
-(cd "$UP" && env UKSFTA_NO_UPDATE_CHECK=1 \
+(cd "$UP" && env TERM=xterm-256color UKSFTA_NO_UPDATE_CHECK=1 \
 	script -qec "$BIN server --upload --progress --retries 0" /dev/null) >"$LOG" 2>&1
 rc=$?
 if [ "$rc" -eq 0 ]; then
