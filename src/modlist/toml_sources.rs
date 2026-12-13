@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::error::UksftaError;
+use crate::error::TagError;
 
 /// TOML v2 schema for mod_sources.txt
 #[derive(Debug, Serialize, Deserialize)]
@@ -50,7 +50,7 @@ pub(crate) fn is_default_enabled(enabled: &bool) -> bool {
 }
 
 /// Serialise the v2 schema back to TOML text.
-pub(crate) fn to_toml_string(src: &TomlModSources) -> Result<String, UksftaError> {
+pub(crate) fn to_toml_string(src: &TomlModSources) -> Result<String, TagError> {
     toml::to_string(src)
-        .map_err(|e| UksftaError::Parse(format!("failed to serialise TOML mod sources: {e}")))
+        .map_err(|e| TagError::Parse(format!("failed to serialise TOML mod sources: {e}")))
 }

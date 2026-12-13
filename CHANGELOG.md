@@ -60,7 +60,7 @@ This project uses [Semantic Versioning](https://semver.org/).
 ### Added
 
 - Every finished upload records its rate and per-file cost into
-  `.uksfta/link-rates.json`, through the whole-file sender, the system batch
+  `.tag/link-rates.json`, through the whole-file sender, the system batch
   or the segmented transport, keyed as a probe record is. A dry run after an
   upload estimates with no probe and no key. Nothing is recorded from a
   failed, partial or cancelled attempt, or below 10 MiB.
@@ -79,7 +79,7 @@ This project uses [Semantic Versioning](https://semver.org/).
   prints no estimate.
 - `server --dry-run --probe` measures the link with the existing probe before
   estimating, and sends no pack file. The rate and the per-file cost are kept
-  in `.uksfta/link-rates.json`, keyed by destination and remote root, so a
+  in `.tag/link-rates.json`, keyed by destination and remote root, so a
   later dry run estimates without contacting the server. A measurement older
   than 30 days is still shown, marked `stale` with the command to refresh it.
 - The estimate is pending bytes divided by the measured whole-file rate plus
@@ -103,7 +103,7 @@ This project uses [Semantic Versioning](https://semver.org/).
   back to a stored decision, and says so when neither exists.
 - Every unresolved file names its reason, and a `Why N file(s) are
   unresolved` block groups the names, so a large pack stays readable.
-- `UKSFTA_STEAM_ROOT` names the Steam root to use, which covers a portable
+- `TAG_STEAM_ROOT` names the Steam root to use, which covers a portable
   install and makes the Workshop-cache fixtures work on every platform; the
   Windows home lookup cannot be redirected with an environment variable.
 
@@ -129,7 +129,7 @@ This project uses [Semantic Versioning](https://semver.org/).
   `REMOVED (the page says it was removed from the community)`. The page can
   render a removed item's title, so the removal notice is read before the
   title; the earlier title-first order reported such an item as unlisted.
-  Both ids in the UKSF pack are withdrawn: `3549882948` with 10 versions and
+  Both ids in the TAG UK pack are withdrawn: `3549882948` with 10 versions and
   `3645230323` with 4.
 - An item the Workshop API does not index is no longer reported as removed.
   The API omits removed, private and unlisted items alike, so the tool now
@@ -155,7 +155,7 @@ This project uses [Semantic Versioning](https://semver.org/).
   the item's upload history.
 - `investigate --refresh` resolves every PBO again instead of reusing a stored
   decision. A confirmed decision stands while the file fingerprint matches, so
-  before this the only way past a wrong one was deleting `.uksfta/identities.json`.
+  before this the only way past a wrong one was deleting `.tag/identities.json`.
 
 ## [0.11.0] - 2026-11-28
 
@@ -233,7 +233,7 @@ This project uses [Semantic Versioning](https://semver.org/).
   line on standard error. A segmented fallback now prints
   `segment: not used: <kind>: <message>; using the whole-file path`.
 
-- `uksfta server --json` writes one machine-readable object to standard
+- `tag server --json` writes one machine-readable object to standard
   output, with the plan, counts, timings and a result. `--doctor` is a
   read-only preflight of the connection, the pack folder and free space.
   Every human run prints one `timing:` line on standard error.
@@ -256,7 +256,7 @@ This project uses [Semantic Versioning](https://semver.org/).
 
 - A shaped-link test harness compares a segmented upload with one stream,
   and covers a killed session, a loss burst and three interrupted resumes.
-  It runs only with `UKSFTA_SFTP_SHAPED=1` on a kernel with `sch_netem`,
+  It runs only with `TAG_SFTP_SHAPED=1` on a kernel with `sch_netem`,
   and skips with a printed reason otherwise.
 
 - The README documents every segmented flag, the read-back hash, the
@@ -290,9 +290,9 @@ This project uses [Semantic Versioning](https://semver.org/).
   `allowedFilePatching`. The lines warn by default, and `--strict-config`
   makes a failing check exit 1.
 
-- `uksfta deps` reports every `CfgPatches` class the pack provides and
+- `tag deps` reports every `CfgPatches` class the pack provides and
   every `requiredAddons` entry it needs. Each requirement is provided,
-  external (listed once in `.uksfta/external-addons.txt`) or unaccounted.
+  external (listed once in `.tag/external-addons.txt`) or unaccounted.
   The check is advisory, `--strict` exits 1 on an unaccounted entry, and
   `--suggest` prints the external-list format. `--mission` adds a
   mission's `addons[]` list.
@@ -308,8 +308,8 @@ This project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- `clean_orphans` now recognises `<name>.uksfta-part`, the name the writer
-  creates, as well as the older `<name>.uksfta-part-<run>`. A temp left by a
+- `clean_orphans` now recognises `<name>.tag-part`, the name the writer
+  creates, as well as the older `<name>.tag-part-<run>`. A temp left by a
   killed run is swept by a later run instead of staying for ever.
 
 
@@ -386,11 +386,11 @@ This project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- `uksfta size` with no argument reports the installed pack size: each
+- `tag size` with no argument reports the installed pack size: each
   mod's PBOs from `mods.lock` measured in `addons/`, the share of the
   tracked total, untracked PBOs and missing locked PBOs. `--pbo` lists
   each PBO, and `--sort name` orders the report by name.
-- `uksfta export` writes the enabled entries from `mod_sources.txt` as an
+- `tag export` writes the enabled entries from `mod_sources.txt` as an
   Arma 3 launcher preset. The preset name defaults to the current
   directory name and can be set with `--preset-name`. `--dry-run`
   previews the rows.
@@ -436,7 +436,7 @@ This project uses [Semantic Versioning](https://semver.org/).
   instead of going quiet for minutes.
 - The store records the top ten candidates per PBO, and
   `tools/calibrate.py` measures precision at rank 1, 3 and 10 against
-  `.uksfta/labels.json`. Blank labels are skipped.
+  `.tag/labels.json`. Blank labels are skipped.
 
 ### Fixed
 
@@ -485,7 +485,7 @@ This project uses [Semantic Versioning](https://semver.org/).
   every query to the endpoint budget, waits out a rate limit with an
   exponential backoff of up to five retries, and continues until the pack
   is done, so a 203-PBO pack is covered in one run.
-- `investigate --report` now renders from `.uksfta/identities.json`. An
+- `investigate --report` now renders from `.tag/identities.json`. An
   online run writes one record per PBO: its fingerprint, its evidence, the
   queries it tried, and the decision. `--report` reads that file and prints
   the same lines with no network, so a run can be inspected later. A PBO
@@ -507,7 +507,7 @@ This project uses [Semantic Versioning](https://semver.org/).
 - The v1 identity derivation: prefix and `$STR_` search terms, short author
   handles, `requiredAddons` roots, the grouped online search, the keyed
   `QueryFiles` path, the `changelog` cross-reference scrape, and the v1
-  `.uksfta/identities.json` cache. The v1 cache keyed on search terms, so
+  `.tag/identities.json` cache. The v1 cache keyed on search terms, so
   it is discarded on sight rather than converted.
 - The browse-page link scrape and the `filedetails/?id=` fallback. A page
   without the current SSR payload is a typed error, never a list of ids.
@@ -606,7 +606,7 @@ This project uses [Semantic Versioning](https://semver.org/).
   CfgPatches class name, the author handle, and required-addon roots.
 - New scoring signals: word-level title overlap, CfgPatches class name,
   author handle, description content, prefix path, dependency graph and
-  PBO-name words. On the UKSF mod pack 34 of 92 groups resolve to a
+  PBO-name words. On the TAG UK mod pack 34 of 92 groups resolve to a
   confident match with no false positives.
 - Short search terms (under 5 characters) must match a title as a whole
   word or a suffix. This rejects prefix noise ("sty" in "style") while
@@ -661,7 +661,7 @@ This project uses [Semantic Versioning](https://semver.org/).
   reliability: a non-vanilla `requiredAddons[]` root from the plain-text
   config, a mod-family string-table token, a short author handle, then
   the header prefix.
-- Cache Workshop search results in `.uksfta/identities.json`
+- Cache Workshop search results in `.tag/identities.json`
   (gitignored, never pushed) so repeat investigations are instant and
   fully offline.
 - Cache confirmed (id, title) pairs, not just candidate IDs, so cached

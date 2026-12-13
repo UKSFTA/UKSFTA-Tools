@@ -1718,7 +1718,7 @@ pub(crate) mod tests {
 
     #[test]
     fn parse_mod_cpp_matches_exact_keys_only() {
-        let dir = std::env::temp_dir().join("uksfta-pbo-modcpp");
+        let dir = std::env::temp_dir().join("tag-pbo-modcpp");
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("mod.cpp");
         fs::write(
@@ -1734,7 +1734,7 @@ pub(crate) mod tests {
 
     #[test]
     fn parse_meta_cpp_matches_exact_keys_only() {
-        let dir = std::env::temp_dir().join("uksfta-pbo-metacpp");
+        let dir = std::env::temp_dir().join("tag-pbo-metacpp");
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("meta.cpp");
         fs::write(
@@ -1750,7 +1750,7 @@ pub(crate) mod tests {
 
     #[test]
     fn parse_meta_cpp_reads_the_unquoted_publishedid_the_game_writes() {
-        let dir = std::env::temp_dir().join("uksfta-pbo-metacpp-unquoted");
+        let dir = std::env::temp_dir().join("tag-pbo-metacpp-unquoted");
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("meta.cpp");
         fs::write(
@@ -1776,7 +1776,7 @@ pub(crate) mod tests {
 
     #[test]
     fn pbo_prefix_extracts_canonical_path() {
-        let dir = std::env::temp_dir().join("uksfta-prefix-test");
+        let dir = std::env::temp_dir().join("tag-prefix-test");
         fs::create_dir_all(&dir).unwrap();
         let f = dir.join("mod.pbo");
         write_pbo(&f, "z\\ace\\addons\\grenades", b"data");
@@ -1789,7 +1789,7 @@ pub(crate) mod tests {
 
     #[test]
     fn pbo_prefix_no_prefix_returns_none() {
-        let dir = std::env::temp_dir().join("uksfta-prefix-none");
+        let dir = std::env::temp_dir().join("tag-prefix-none");
         fs::create_dir_all(&dir).unwrap();
         let f = dir.join("mod.pbo");
         fs::write(&f, b"\x00sreVno prefix here").unwrap();
@@ -1807,7 +1807,7 @@ pub(crate) mod tests {
 
     #[test]
     fn pbo_config_facts_reads_cfgpatches_block() {
-        let dir = std::env::temp_dir().join("uksfta-pbo-facts-patches");
+        let dir = std::env::temp_dir().join("tag-pbo-facts-patches");
         fs::create_dir_all(&dir).unwrap();
         let f = dir.join("ade_core.pbo");
         write_pbo_with_config(
@@ -1829,7 +1829,7 @@ pub(crate) mod tests {
 
     #[test]
     fn pbo_config_facts_collects_every_display_name() {
-        let dir = std::env::temp_dir().join("uksfta-pbo-facts-displaynames");
+        let dir = std::env::temp_dir().join("tag-pbo-facts-displaynames");
         fs::create_dir_all(&dir).unwrap();
         let f = dir.join("mod.pbo");
         write_pbo_with_config(
@@ -1843,7 +1843,7 @@ pub(crate) mod tests {
 
     #[test]
     fn pbo_config_facts_reads_cfgmods_name_and_author() {
-        let dir = std::env::temp_dir().join("uksfta-pbo-facts-cfgmods");
+        let dir = std::env::temp_dir().join("tag-pbo-facts-cfgmods");
         fs::create_dir_all(&dir).unwrap();
         let f = dir.join("mod.pbo");
         write_pbo_with_config(
@@ -1860,7 +1860,7 @@ pub(crate) mod tests {
 
     #[test]
     fn pbo_config_facts_extracts_str_tokens() {
-        let dir = std::env::temp_dir().join("uksfta-pbo-facts-strtokens");
+        let dir = std::env::temp_dir().join("tag-pbo-facts-strtokens");
         fs::create_dir_all(&dir).unwrap();
         let f = dir.join("mod.pbo");
         write_pbo_with_config(&f, r#"author = "$STR_RHSUSF_AUTHOR_FULL";"#);
@@ -1871,7 +1871,7 @@ pub(crate) mod tests {
 
     #[test]
     fn pbo_config_facts_empty_for_compressed_body() {
-        let dir = std::env::temp_dir().join("uksfta-pbo-facts-compressed");
+        let dir = std::env::temp_dir().join("tag-pbo-facts-compressed");
         fs::create_dir_all(&dir).unwrap();
         let f = dir.join("mod.pbo");
         let mut payload = b"Cprs".to_vec();
@@ -1887,7 +1887,7 @@ pub(crate) mod tests {
 
     #[test]
     fn pbo_fingerprint_is_hex_and_stable() {
-        let dir = std::env::temp_dir().join("uksfta-pbo-fingerprint-stable");
+        let dir = std::env::temp_dir().join("tag-pbo-fingerprint-stable");
         fs::create_dir_all(&dir).unwrap();
         let f = dir.join("mod.pbo");
         write_pbo_with_config(&f, "class CfgPatches { class one {}; };");
@@ -1903,7 +1903,7 @@ pub(crate) mod tests {
 
     #[test]
     fn pbo_fingerprint_ignores_the_middle_of_a_large_file() {
-        let dir = std::env::temp_dir().join("uksfta-pbo-fingerprint-window");
+        let dir = std::env::temp_dir().join("tag-pbo-fingerprint-window");
         fs::create_dir_all(&dir).unwrap();
         let f = dir.join("mod.pbo");
         let mut data = vec![b'a'; 200 * 1024];
@@ -1922,7 +1922,7 @@ pub(crate) mod tests {
 
     #[test]
     fn pbo_fingerprint_changes_with_length() {
-        let dir = std::env::temp_dir().join("uksfta-pbo-fingerprint-length");
+        let dir = std::env::temp_dir().join("tag-pbo-fingerprint-length");
         fs::create_dir_all(&dir).unwrap();
         let f = dir.join("mod.pbo");
         fs::write(&f, b"short").unwrap();
@@ -1936,13 +1936,13 @@ pub(crate) mod tests {
 
     #[test]
     fn pbo_fingerprint_missing_file_returns_none() {
-        let missing = std::env::temp_dir().join("uksfta-pbo-fingerprint-missing.pbo");
+        let missing = std::env::temp_dir().join("tag-pbo-fingerprint-missing.pbo");
         assert_eq!(pbo_fingerprint(&missing), None);
     }
 
     #[test]
     fn pbo_config_facts_prefers_bracketed_author() {
-        let dir = std::env::temp_dir().join("uksfta-pbo-facts-bracket-author");
+        let dir = std::env::temp_dir().join("tag-pbo-facts-bracket-author");
         fs::create_dir_all(&dir).unwrap();
         let f = dir.join("mod.pbo");
         write_pbo_with_config(
@@ -1987,7 +1987,7 @@ pub(crate) mod tests {
 
     #[test]
     fn pbo_entries_reads_stored_and_compressed() {
-        let dir = std::env::temp_dir().join("uksfta-pbo-entries");
+        let dir = std::env::temp_dir().join("tag-pbo-entries");
         fs::create_dir_all(&dir).unwrap();
         let f = dir.join("mod.pbo");
         let config: &[u8] = b"class CfgPatches {};";
@@ -2033,7 +2033,7 @@ pub(crate) mod tests {
 
     #[test]
     fn pbo_entries_malformed_header_is_empty() {
-        let dir = std::env::temp_dir().join("uksfta-pbo-entries-malformed");
+        let dir = std::env::temp_dir().join("tag-pbo-entries-malformed");
         fs::create_dir_all(&dir).unwrap();
 
         let huge = dir.join("huge.pbo");
@@ -2317,7 +2317,7 @@ pub(crate) mod tests {
 
     #[test]
     fn pbo_config_facts_prefers_binarised_config() {
-        let dir = std::env::temp_dir().join("uksfta-pbo-facts-rap");
+        let dir = std::env::temp_dir().join("tag-pbo-facts-rap");
         fs::create_dir_all(&dir).unwrap();
         let f = dir.join("ade_core.pbo");
 
@@ -2345,7 +2345,7 @@ pub(crate) mod tests {
 
     #[test]
     fn pbo_provided_classes_reads_every_text_class() {
-        let dir = std::env::temp_dir().join("uksfta-pbo-provided-text");
+        let dir = std::env::temp_dir().join("tag-pbo-provided-text");
         fs::create_dir_all(&dir).unwrap();
         let f = dir.join("mod.pbo");
         let config: &[u8] = br#"class CfgPatches { class alpha_main {}; class beta_extra {}; };"#;
@@ -2361,7 +2361,7 @@ pub(crate) mod tests {
 
     #[test]
     fn pbo_provided_classes_prefers_binarised_config() {
-        let dir = std::env::temp_dir().join("uksfta-pbo-provided-rap");
+        let dir = std::env::temp_dir().join("tag-pbo-provided-rap");
         fs::create_dir_all(&dir).unwrap();
         let f = dir.join("mod.pbo");
 
@@ -2380,7 +2380,7 @@ pub(crate) mod tests {
 
     #[test]
     fn pbo_provided_classes_is_empty_without_a_config() {
-        let dir = std::env::temp_dir().join("uksfta-pbo-provided-empty");
+        let dir = std::env::temp_dir().join("tag-pbo-provided-empty");
         fs::create_dir_all(&dir).unwrap();
         let f = dir.join("mod.pbo");
         let config: &[u8] = b"class CfgPatches {};";
@@ -2395,7 +2395,7 @@ pub(crate) mod tests {
 
     #[test]
     fn closure_facts_match_config_facts_for_the_two_fields() {
-        let dir = std::env::temp_dir().join("uksfta-pbo-closure-facts");
+        let dir = std::env::temp_dir().join("tag-pbo-closure-facts");
         fs::create_dir_all(&dir).unwrap();
 
         let text = dir.join("text.pbo");
@@ -2534,7 +2534,7 @@ pub(crate) mod tests {
 
         #[test]
         fn text_config_matches_the_per_byte_scan() {
-            let dir = scratch("uksfta-scan-text");
+            let dir = scratch("tag-scan-text");
             let f = dir.join("ade_core.pbo");
             let config: &[u8] = b"class CfgMods { name = \"ADE Core\"; author = \"ADE\"; };\n\
                 class CfgPatches {\n    class ade_core {\n        units[] = {};\n\
@@ -2553,7 +2553,7 @@ pub(crate) mod tests {
 
         #[test]
         fn binary_config_matches_the_per_byte_scan() {
-            let dir = scratch("uksfta-scan-binary");
+            let dir = scratch("tag-scan-binary");
             let f = dir.join("alpha.pbo");
             let mut alpha = RapBody::new("alpha_main");
             alpha.strings("requiredAddons[]", &["A3_Data_F", "cba_main"]);
@@ -2576,7 +2576,7 @@ pub(crate) mod tests {
 
         #[test]
         fn config_past_the_window_matches_the_per_byte_scan() {
-            let dir = scratch("uksfta-scan-past-window");
+            let dir = scratch("tag-scan-past-window");
             let f = dir.join("late.pbo");
             let mut payload = vec![0xaa_u8; PBO_SCAN_LIMIT as usize + 1024];
             payload.extend_from_slice(
@@ -2608,7 +2608,7 @@ pub(crate) mod tests {
 
         /// Write the window as the body of a PBO and compare the scans.
         fn write_scratch_and_compare(head: &[u8]) {
-            let dir = scratch("uksfta-scan-scratch");
+            let dir = scratch("tag-scan-scratch");
             let f = dir.join("scratch.pbo");
             write_pbo(&f, "z\\scratch\\addons\\scratch", head);
             assert_same_window(head);
@@ -2708,7 +2708,7 @@ pub(crate) mod tests {
 
     #[test]
     fn closure_facts_match_the_whole_head_reader_on_every_layout() {
-        let dir = std::env::temp_dir().join("uksfta-pbo-closure-front");
+        let dir = std::env::temp_dir().join("tag-pbo-closure-front");
         fs::create_dir_all(&dir).unwrap();
 
         let text: &[u8] = br#"class CfgPatches { class alpha_main { requiredAddons[] = {"A3_Data_F", "ace_common"}; }; };"#;
@@ -2835,7 +2835,7 @@ mod read_tests {
 
     #[test]
     fn keybind_names_skip_binary_entries_and_match_the_full_scan() {
-        let dir = std::env::temp_dir().join("uksfta-pbo-keybind-entries");
+        let dir = std::env::temp_dir().join("tag-pbo-keybind-entries");
         fs::create_dir_all(&dir).unwrap();
         let f = dir.join("ade.pbo");
 
@@ -2870,7 +2870,7 @@ mod read_tests {
 
     #[test]
     fn content_config_facts_match_the_path_reader() {
-        let dir = std::env::temp_dir().join("uksfta-pbo-content-facts");
+        let dir = std::env::temp_dir().join("tag-pbo-content-facts");
         fs::create_dir_all(&dir).unwrap();
         let f = dir.join("ade_core.pbo");
 

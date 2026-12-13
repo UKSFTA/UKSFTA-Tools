@@ -1,4 +1,4 @@
-//! End-to-end tests for `uksfta server`. A stub `sftp` script answers the
+//! End-to-end tests for `tag server`. A stub `sftp` script answers the
 //! phases from canned fixtures, so no test uses a network or a real server.
 #![cfg(unix)]
 
@@ -12,9 +12,9 @@ use tempfile::TempDir;
 
 const ROOT: &str = "/srv/arma";
 const ID: &str = "3662499431";
-const PBO: &str = "uksfta_main.pbo";
-const SIG: &str = "uksfta_main.pbo.uksfta_1.0.1.bisign";
-const KEY: &str = "uksfta_1.0.1.bikey";
+const PBO: &str = "tag_main.pbo";
+const SIG: &str = "tag_main.pbo.tag_1.0.1.bisign";
+const KEY: &str = "tag_1.0.1.bikey";
 
 /// A pack that matches the server.
 const LISTING_MATCH: &str = "\
@@ -31,13 +31,13 @@ sftp> -cd \"/srv/arma/@3662499431/addons\"
 sftp> pwd
 Remote working directory: /srv/arma/@3662499431/addons
 sftp> ls -l
--rw-r--r--    1 1000     1000            5 Nov 20 10:00 uksfta_main.pbo
--rw-r--r--    1 1000     1000            9 Nov 20 10:00 uksfta_main.pbo.uksfta_1.0.1.bisign
+-rw-r--r--    1 1000     1000            5 Nov 20 10:00 tag_main.pbo
+-rw-r--r--    1 1000     1000            9 Nov 20 10:00 tag_main.pbo.tag_1.0.1.bisign
 sftp> -cd \"/srv/arma/@3662499431/keys\"
 sftp> pwd
 Remote working directory: /srv/arma/@3662499431/keys
 sftp> ls -l
--rw-r--r--    1 1000     1000            7 Nov 20 10:00 uksfta_1.0.1.bikey
+-rw-r--r--    1 1000     1000            7 Nov 20 10:00 tag_1.0.1.bikey
 ";
 
 /// The PBO is missing on the server.
@@ -55,12 +55,12 @@ sftp> -cd \"/srv/arma/@3662499431/addons\"
 sftp> pwd
 Remote working directory: /srv/arma/@3662499431/addons
 sftp> ls -l
--rw-r--r--    1 1000     1000            9 Nov 20 10:00 uksfta_main.pbo.uksfta_1.0.1.bisign
+-rw-r--r--    1 1000     1000            9 Nov 20 10:00 tag_main.pbo.tag_1.0.1.bisign
 sftp> -cd \"/srv/arma/@3662499431/keys\"
 sftp> pwd
 Remote working directory: /srv/arma/@3662499431/keys
 sftp> ls -l
--rw-r--r--    1 1000     1000            7 Nov 20 10:00 uksfta_1.0.1.bikey
+-rw-r--r--    1 1000     1000            7 Nov 20 10:00 tag_1.0.1.bikey
 ";
 
 /// The server name differs only by case.
@@ -78,13 +78,13 @@ sftp> -cd \"/srv/arma/@3662499431/addons\"
 sftp> pwd
 Remote working directory: /srv/arma/@3662499431/addons
 sftp> ls -l
--rw-r--r--    1 1000     1000            5 Nov 20 10:00 UKSFTA_MAIN.PBO
--rw-r--r--    1 1000     1000            9 Nov 20 10:00 uksfta_main.pbo.uksfta_1.0.1.bisign
+-rw-r--r--    1 1000     1000            5 Nov 20 10:00 TAG_MAIN.PBO
+-rw-r--r--    1 1000     1000            9 Nov 20 10:00 tag_main.pbo.tag_1.0.1.bisign
 sftp> -cd \"/srv/arma/@3662499431/keys\"
 sftp> pwd
 Remote working directory: /srv/arma/@3662499431/keys
 sftp> ls -l
--rw-r--r--    1 1000     1000            7 Nov 20 10:00 uksfta_1.0.1.bikey
+-rw-r--r--    1 1000     1000            7 Nov 20 10:00 tag_1.0.1.bikey
 ";
 
 /// The pack has no signature on the server.
@@ -102,12 +102,12 @@ sftp> -cd \"/srv/arma/@3662499431/addons\"
 sftp> pwd
 Remote working directory: /srv/arma/@3662499431/addons
 sftp> ls -l
--rw-r--r--    1 1000     1000            5 Nov 20 10:00 uksfta_main.pbo
+-rw-r--r--    1 1000     1000            5 Nov 20 10:00 tag_main.pbo
 sftp> -cd \"/srv/arma/@3662499431/keys\"
 sftp> pwd
 Remote working directory: /srv/arma/@3662499431/keys
 sftp> ls -l
--rw-r--r--    1 1000     1000            7 Nov 20 10:00 uksfta_1.0.1.bikey
+-rw-r--r--    1 1000     1000            7 Nov 20 10:00 tag_1.0.1.bikey
 ";
 
 /// A remote-only PBO that `mods.lock` also lists.
@@ -125,14 +125,14 @@ sftp> -cd \"/srv/arma/@3662499431/addons\"
 sftp> pwd
 Remote working directory: /srv/arma/@3662499431/addons
 sftp> ls -l
--rw-r--r--    1 1000     1000            5 Nov 20 10:00 uksfta_main.pbo
--rw-r--r--    1 1000     1000            9 Nov 20 10:00 uksfta_main.pbo.uksfta_1.0.1.bisign
+-rw-r--r--    1 1000     1000            5 Nov 20 10:00 tag_main.pbo
+-rw-r--r--    1 1000     1000            9 Nov 20 10:00 tag_main.pbo.tag_1.0.1.bisign
 -rw-r--r--    1 1000     1000            3 Nov 20 10:00 old.pbo
 sftp> -cd \"/srv/arma/@3662499431/keys\"
 sftp> pwd
 Remote working directory: /srv/arma/@3662499431/keys
 sftp> ls -l
--rw-r--r--    1 1000     1000            7 Nov 20 10:00 uksfta_1.0.1.bikey
+-rw-r--r--    1 1000     1000            7 Nov 20 10:00 tag_1.0.1.bikey
 ";
 
 /// A public key file with the documented 24-byte header and a zero blob.
@@ -234,28 +234,28 @@ sftp> ls -l
 
 const STUB: &str = r#"#!/bin/sh
 set -eu
-log="$UKSFTA_TEST_LOG.$$"
-commands="$UKSFTA_TEST_STDIN.$$"
+log="$TAG_TEST_LOG.$$"
+commands="$TAG_TEST_STDIN.$$"
 printf 'ARGV %s\n' "$*" >> "$log"
 cat > "$commands"
 printf 'CMDS\n' >> "$log"
 cat "$commands" >> "$log"
-if [ -n "${UKSFTA_TEST_FAIL_CONNECT:-}" ]; then
+if [ -n "${TAG_TEST_FAIL_CONNECT:-}" ]; then
   echo 'Connection refused' >&2
   exit 1
 fi
-if [ -n "${UKSFTA_TEST_HOST_KEY_FAIL:-}" ]; then
+if [ -n "${TAG_TEST_HOST_KEY_FAIL:-}" ]; then
   echo 'Host key verification failed.' >&2
   exit 1
 fi
-if [ -n "${UKSFTA_TEST_KNOWN_HOSTS:-}" ]; then
-  printf '%s\n' "host key appended by the stub" >> "$UKSFTA_TEST_KNOWN_HOSTS"
+if [ -n "${TAG_TEST_KNOWN_HOSTS:-}" ]; then
+  printf '%s\n' "host key appended by the stub" >> "$TAG_TEST_KNOWN_HOSTS"
 fi
 if grep -q 'ls -l' "$commands"; then
-  cat "$UKSFTA_TEST_LISTING"
+  cat "$TAG_TEST_LISTING"
 fi
 if grep -q '^put ' "$commands"; then
-  marker="${UKSFTA_TEST_PUT_MARKER:-}"
+  marker="${TAG_TEST_PUT_MARKER:-}"
   if [ -n "$marker" ] && [ ! -f "$marker" ]; then
     : > "$marker"
     echo 'fake sftp: connection closed during write' >&2
@@ -265,7 +265,7 @@ fi
 if ! grep -q 'ls -l' "$commands"; then
   while IFS= read -r line; do
     if [ "$line" = "pwd" ]; then
-      printf 'Remote working directory: %s\n' "$UKSFTA_TEST_ROOT"
+      printf 'Remote working directory: %s\n' "$TAG_TEST_ROOT"
     fi
   done < "$commands"
 fi
@@ -273,10 +273,10 @@ if grep -q 'get ' "$commands"; then
   grep 'get ' "$commands" | while read -r command remote local; do
     remote=$(printf '%s' "$remote" | tr -d '"')
     local=$(printf '%s' "$local" | tr -d '"')
-    relative=${remote#"$UKSFTA_TEST_ROOT"/}
-    if [ -f "$UKSFTA_TEST_REMOTE/$relative" ]; then
+    relative=${remote#"$TAG_TEST_ROOT"/}
+    if [ -f "$TAG_TEST_REMOTE/$relative" ]; then
       mkdir -p "$(dirname "$local")"
-      cp "$UKSFTA_TEST_REMOTE/$relative" "$local"
+      cp "$TAG_TEST_REMOTE/$relative" "$local"
     fi
   done
 fi
@@ -301,7 +301,7 @@ impl Fixture {
 
         fs::write(
             base.join("meta.cpp"),
-            format!("protocol = 1;\npublishedid = {ID};\nname = \"UKSF Taskforce Alpha Maps\";\n"),
+            format!("protocol = 1;\npublishedid = {ID};\nname = \"TAG UK Maps\";\n"),
         )
         .expect("write meta.cpp");
 
@@ -314,11 +314,11 @@ impl Fixture {
         fs::write(release.join("meta.cpp"), b"meta").expect("write the build meta.cpp");
         fs::write(release.join("mod.cpp"), b"mod-cpp-111").expect("write mod.cpp");
 
-        fs::create_dir_all(base.join(".uksfta")).expect("create the state dir");
+        fs::create_dir_all(base.join(".tag")).expect("create the state dir");
         let known_hosts = base.join("known_hosts");
         fs::write(&known_hosts, b"fixture key\n").expect("write known_hosts");
         fs::write(
-            base.join(".uksfta/server.toml"),
+            base.join(".tag/server.toml"),
             format!(
                 "destination = \"tester@example.invalid\"\nport = 2022\nroot = \"{ROOT}\"\nknown_hosts = \"{}\"\n",
                 known_hosts.display()
@@ -331,7 +331,7 @@ impl Fixture {
         fs::create_dir_all(&pack).expect("create the remote fixture");
         fs::write(
             pack.join("meta.cpp"),
-            format!("protocol = 1;\npublishedid = {ID};\nname = \"UKSF Taskforce Alpha Maps\";\n"),
+            format!("protocol = 1;\npublishedid = {ID};\nname = \"TAG UK Maps\";\n"),
         )
         .expect("write the remote meta.cpp");
         fs::write(pack.join("mod.cpp"), b"mod-cpp-111").expect("write the remote mod.cpp");
@@ -359,16 +359,16 @@ impl Fixture {
     /// The stub and its fixtures travel in the child environment, so tests
     /// running in parallel cannot interfere.
     fn command(&self) -> Command {
-        let mut command = Command::cargo_bin("uksfta").expect("the binary must build");
+        let mut command = Command::cargo_bin("tag").expect("the binary must build");
         command
             .current_dir(self.dir.path())
-            .env("UKSFTA_NO_UPDATE_CHECK", "1")
-            .env("UKSFTA_SFTP_BIN", &self.stub)
-            .env("UKSFTA_TEST_LOG", &self.log)
-            .env("UKSFTA_TEST_STDIN", &self.stdin)
-            .env("UKSFTA_TEST_LISTING", &self.listing)
-            .env("UKSFTA_TEST_REMOTE", &self.remote)
-            .env("UKSFTA_TEST_ROOT", ROOT);
+            .env("TAG_NO_UPDATE_CHECK", "1")
+            .env("TAG_SFTP_BIN", &self.stub)
+            .env("TAG_TEST_LOG", &self.log)
+            .env("TAG_TEST_STDIN", &self.stdin)
+            .env("TAG_TEST_LISTING", &self.listing)
+            .env("TAG_TEST_REMOTE", &self.remote)
+            .env("TAG_TEST_ROOT", ROOT);
         command
     }
 
@@ -419,7 +419,7 @@ impl Fixture {
     fn enable_segment(&self, min_bytes: u64) {
         let known_hosts = self.dir.path().join("known_hosts");
         fs::write(
-            self.dir.path().join(".uksfta/server.toml"),
+            self.dir.path().join(".tag/server.toml"),
             format!(
                 "destination = \"tester@127.0.0.1\"\nport = 1\nroot = \"{ROOT}\"\nknown_hosts = \"{}\"\nsegment = true\nsegment_min = {min_bytes}\n",
                 known_hosts.display()
@@ -443,9 +443,7 @@ fn a_matching_pack_plans_no_change() {
         .arg("server")
         .assert()
         .success()
-        .stdout(predicate::str::contains(
-            "pack 3662499431 UKSF Taskforce Alpha Maps",
-        ))
+        .stdout(predicate::str::contains("pack 3662499431 TAG UK Maps"))
         .stdout(predicate::str::contains("status: ok"))
         .stdout(predicate::str::contains("plan: no changes"));
 
@@ -503,7 +501,7 @@ fn a_deep_hash_mismatch_is_reported_and_exits_one() {
         .assert()
         .code(1)
         .stdout(predicate::str::contains(
-            "stale uksfta_main.pbo: contents differ",
+            "stale tag_main.pbo: contents differ",
         ))
         .stderr(predicate::str::contains("status: 1 difference(s)"))
         .stderr(predicate::str::contains("Error:").not());
@@ -518,7 +516,7 @@ fn a_missing_pbo_is_reported_and_exits_one() {
         .arg("server")
         .assert()
         .code(1)
-        .stdout(predicate::str::contains("missing uksfta_main.pbo"))
+        .stdout(predicate::str::contains("missing tag_main.pbo"))
         .stderr(predicate::str::contains("status: 1 difference(s)"))
         .stderr(predicate::str::contains("Error:").not());
 }
@@ -671,7 +669,7 @@ fn a_failed_upload_is_retried_and_reported() {
 
     fixture
         .command()
-        .env("UKSFTA_TEST_PUT_MARKER", &marker)
+        .env("TAG_TEST_PUT_MARKER", &marker)
         .args(["server", "--upload", "--retries", "1"])
         .assert()
         // The second attempt reports success, so the plan needs no re-read.
@@ -712,7 +710,7 @@ fn parallel_upload_puts_each_file_exactly_once() {
     assert_eq!(puts.len(), 2, "one put per file: {log}");
     assert_eq!(
         puts.iter()
-            .filter(|line| line.ends_with("/uksfta_main.pbo\""))
+            .filter(|line| line.ends_with("/tag_main.pbo\""))
             .count(),
         1,
         "{log}"
@@ -901,7 +899,7 @@ fn accept_new_adds_the_key_and_prints_a_notice() {
         .command()
         .args(["server", "--host-key-policy", "accept-new", "--known-hosts"])
         .arg(&known_hosts)
-        .env("UKSFTA_TEST_KNOWN_HOSTS", &known_hosts)
+        .env("TAG_TEST_KNOWN_HOSTS", &known_hosts)
         .assert()
         .success()
         .stderr(predicate::str::contains(
@@ -921,7 +919,7 @@ fn a_failed_host_key_check_names_the_host_and_the_file() {
         .command()
         .args(["server", "--known-hosts"])
         .arg(&known_hosts)
-        .env("UKSFTA_TEST_HOST_KEY_FAIL", "1")
+        .env("TAG_TEST_HOST_KEY_FAIL", "1")
         .assert()
         .code(2)
         .stderr(predicate::str::contains("host key check failed"))
@@ -986,7 +984,7 @@ fn signing_fixture(signature_authority: &str, key_authority: &str) -> Fixture {
 
 #[test]
 fn a_renamed_key_with_the_same_authority_passes() {
-    let fixture = signing_fixture("uksfta_1.0.1", "uksfta_1.0.1");
+    let fixture = signing_fixture("tag_1.0.1", "tag_1.0.1");
 
     fixture
         .command()
@@ -995,7 +993,7 @@ fn a_renamed_key_with_the_same_authority_passes() {
         .success()
         .stdout(predicate::str::contains("status: ok"))
         .stderr(predicate::str::contains(
-            "renamed.bikey: embedded authority is uksfta_1.0.1",
+            "renamed.bikey: embedded authority is tag_1.0.1",
         ));
 
     let log = fixture.log();
@@ -1012,7 +1010,7 @@ fn a_renamed_key_with_the_same_authority_passes() {
 
 #[test]
 fn a_signature_authority_without_a_key_exits_one() {
-    let fixture = signing_fixture("other_auth_1", "uksfta_1.0.1");
+    let fixture = signing_fixture("other_auth_1", "tag_1.0.1");
 
     fixture
         .command()
@@ -1435,7 +1433,7 @@ fn json_reports_a_missing_pack_as_check_failed() {
         .as_array()
         .expect("findings")
         .iter()
-        .any(|finding| finding["kind"] == "missing" && finding["name"] == "uksfta_main.pbo"));
+        .any(|finding| finding["kind"] == "missing" && finding["name"] == "tag_main.pbo"));
 }
 
 #[test]
@@ -1486,7 +1484,7 @@ fn doctor_reports_an_unreachable_server_and_exits_two() {
     fixture
         .command()
         .args(["server", "--doctor"])
-        .env("UKSFTA_TEST_FAIL_CONNECT", "1")
+        .env("TAG_TEST_FAIL_CONNECT", "1")
         .assert()
         .code(2)
         .stdout(predicate::str::contains("doctor: connect failed"))
@@ -1679,7 +1677,7 @@ fn a_config_that_enables_segment_prints_the_prediction_without_a_connection() {
         .args(["server", "--upload", "--dry-run"])
         .assert()
         .code(1)
-        .stdout(predicate::str::contains("segment: uksfta_main.pbo"));
+        .stdout(predicate::str::contains("segment: tag_main.pbo"));
 
     assert_eq!(puts(&fixture), 0, "a dry run sends nothing");
 }
@@ -1830,16 +1828,16 @@ fn the_password_prompt_refuses_without_a_terminal() {
     let fixture = Fixture::new(LISTING_MATCH);
     let output = std::process::Command::new("setsid")
         .arg("-w")
-        .arg(env!("CARGO_BIN_EXE_uksfta"))
+        .arg(env!("CARGO_BIN_EXE_tag"))
         .args(["server", "--password-prompt"])
         .current_dir(fixture.dir.path())
-        .env("UKSFTA_NO_UPDATE_CHECK", "1")
-        .env("UKSFTA_SFTP_BIN", &fixture.stub)
-        .env("UKSFTA_TEST_LOG", &fixture.log)
-        .env("UKSFTA_TEST_STDIN", &fixture.stdin)
-        .env("UKSFTA_TEST_LISTING", &fixture.listing)
-        .env("UKSFTA_TEST_REMOTE", &fixture.remote)
-        .env("UKSFTA_TEST_ROOT", ROOT)
+        .env("TAG_NO_UPDATE_CHECK", "1")
+        .env("TAG_SFTP_BIN", &fixture.stub)
+        .env("TAG_TEST_LOG", &fixture.log)
+        .env("TAG_TEST_STDIN", &fixture.stdin)
+        .env("TAG_TEST_LISTING", &fixture.listing)
+        .env("TAG_TEST_REMOTE", &fixture.remote)
+        .env("TAG_TEST_ROOT", ROOT)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -1872,7 +1870,7 @@ fn the_password_prompt_conflicts_with_the_legacy_switch() {
 #[test]
 fn a_password_prompt_config_key_is_refused() {
     let fixture = Fixture::new(LISTING_MATCH);
-    let path = fixture.dir.path().join(".uksfta/server.toml");
+    let path = fixture.dir.path().join(".tag/server.toml");
     let mut text = fs::read_to_string(&path).expect("read the config");
     text.push_str("password_prompt = true\n");
     fs::write(&path, text).expect("write the config");

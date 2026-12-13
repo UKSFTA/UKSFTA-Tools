@@ -183,7 +183,7 @@ mod tests {
 
     #[test]
     fn hpp_file_wins_over_version_file() {
-        let root = std::env::temp_dir().join(format!("uksfta-docs-ver-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("tag-docs-ver-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(root.join("addons/main")).unwrap();
         fs::write(root.join("addons/main/script_version.hpp"), HPP).unwrap();
@@ -196,7 +196,7 @@ mod tests {
 
     #[test]
     fn version_file_is_the_fallback() {
-        let root = std::env::temp_dir().join(format!("uksfta-docs-ver2-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("tag-docs-ver2-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
         fs::write(root.join("VERSION"), "3.4.5\n").unwrap();
@@ -208,7 +208,7 @@ mod tests {
 
     #[test]
     fn no_version_source_is_none() {
-        let root = std::env::temp_dir().join(format!("uksfta-docs-ver3-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("tag-docs-ver3-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
         assert_eq!(resolve_version(&root, None), None);

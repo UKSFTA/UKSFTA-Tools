@@ -878,7 +878,7 @@ mod tests {
 
     #[test]
     fn evidence_rejects_paths_and_identifiers() {
-        let dir = addons_dir("uksfta-evidence-shape");
+        let dir = addons_dir("tag-evidence-shape");
         let config = br#"model = "data\models\SingleBottle.p3d";
             texture = "data\icons\ade_icon.paa";
             [SINGLE_TOKEN_ID, PATH_LIKE_VALUE] call fnc;
@@ -904,7 +904,7 @@ mod tests {
 
     #[test]
     fn evidence_finds_title_like_strings() {
-        let dir = addons_dir("uksfta-evidence-title");
+        let dir = addons_dir("tag-evidence-title");
         let config = br#"["Advanced Diving Environment","adeVarDiveComputerVisible", "Toggle Dive Computer", {execVM "ade_core\scripts\run.sqf";}, {}, [0x3e, [true,false,false]]] call fnc_addKeybind;"#;
         write_pbo(&dir.join("ade_core.pbo"), config);
 
@@ -923,7 +923,7 @@ mod tests {
 
     #[test]
     fn evidence_prefers_rare_phrase_over_common_phrase() {
-        let dir = addons_dir("uksfta-evidence-rarity");
+        let dir = addons_dir("tag-evidence-rarity");
         write_pbo(
             &dir.join("one.pbo"),
             b"[\"Common Mod Name\", \"Unique Signature Title\"]",
@@ -942,7 +942,7 @@ mod tests {
 
     #[test]
     fn evidence_pool_is_deterministic() {
-        let dir = addons_dir("uksfta-evidence-deterministic");
+        let dir = addons_dir("tag-evidence-deterministic");
         write_pbo(
             &dir.join("a.pbo"),
             b"[\"Alpha Beta Title\", \"Gamma Delta Title\"]",
@@ -961,7 +961,7 @@ mod tests {
     fn evidence_counts_token_documents_once_per_pbo() {
         // The same token in several strings of one PBO is one document,
         // not one per string: df measures how many PBOs hold the token.
-        let dir = addons_dir("uksfta-evidence-token-df");
+        let dir = addons_dir("tag-evidence-token-df");
         write_pbo(
             &dir.join("one.pbo"),
             b"[\"Diving Mask Alpha\", \"Diving Mask Beta\", \"Diving Mask Gamma\"]",
@@ -1073,7 +1073,7 @@ mod tests {
 
     #[test]
     fn stringtable_links_str_token_to_value() {
-        let dir = addons_dir("uksfta-evidence-stringtable-link");
+        let dir = addons_dir("tag-evidence-stringtable-link");
         write_pbo_files(
             &dir.join("mod.pbo"),
             &[
@@ -1133,7 +1133,7 @@ mod tests {
 
     #[test]
     fn ui_imperative_is_penalised() {
-        let dir = addons_dir("uksfta-evidence-ui-phrase");
+        let dir = addons_dir("tag-evidence-ui-phrase");
         write_pbo(
             &dir.join("mod.pbo"),
             br#"["User Actions", "Advanced Diving Environment"] call fnc_actions;"#,
@@ -1154,7 +1154,7 @@ mod tests {
 
     #[test]
     fn three_word_title_outranks_item_label() {
-        let dir = addons_dir("uksfta-evidence-item-label");
+        let dir = addons_dir("tag-evidence-item-label");
         write_pbo(
             &dir.join("mod.pbo"),
             br#"
@@ -1182,7 +1182,7 @@ mod tests {
 
     #[test]
     fn anchor_token_boosts_phrase() {
-        let dir = addons_dir("uksfta-evidence-anchor");
+        let dir = addons_dir("tag-evidence-anchor");
         write_pbo(
             &dir.join("mod.pbo"),
             br#"["Alpha Beta Gamma", "Vulcan Scout Rifle"] call fnc_titles;"#,
@@ -1199,7 +1199,7 @@ mod tests {
 
     #[test]
     fn single_token_fragment_is_penalised() {
-        let dir = addons_dir("uksfta-evidence-single-token");
+        let dir = addons_dir("tag-evidence-single-token");
         write_pbo(
             &dir.join("mod.pbo"),
             br#"["Environment", "Advanced Diving Environment"] call fnc_titles;"#,

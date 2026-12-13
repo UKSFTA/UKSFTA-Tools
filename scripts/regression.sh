@@ -4,7 +4,7 @@
 # binary, a real terminal and a real server. Pull-request CI runs this
 # script against the fixture in tools/sftp-test-server.
 #
-#   scripts/regression.sh <path to uksfta> [host] [port]
+#   scripts/regression.sh <path to tag> [host] [port]
 #
 # The fixture must already listen on host:port, and its keys must exist in
 # tools/sftp-test-server/keys (run setup.sh first). Exit status is the
@@ -14,7 +14,7 @@ set -u
 BIN=${1:?usage: regression.sh <binary> [host] [port]}
 HOST=${2:-127.0.0.1}
 PORT=${3:-2222}
-ROOT=/home/uksfta/upload
+ROOT=/home/tag/upload
 
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 FIXTURE=$(cd "$SCRIPT_DIR/../tools/sftp-test-server" && pwd)
@@ -59,7 +59,7 @@ UP_ID=3662499432
 # A pack with one file above the probe floor, so --probe has a file to
 # measure. The file is sparse: nothing reads its bytes in a dry run.
 DRY=$WORK/dry
-mkdir -p "$DRY/.hemttout/release/addons" "$DRY/.uksfta"
+mkdir -p "$DRY/.hemttout/release/addons" "$DRY/.tag"
 printf 'protocol = 1;\npublishedid = %s;\nname = "Dry Run Fixture";\n' "$DRY_ID" >"$DRY/meta.cpp"
 truncate -s 268435456 "$DRY/.hemttout/release/addons/big_plan.pbo"
 head -c 4096 /dev/urandom >"$DRY/.hemttout/release/addons/small_plan.pbo"
@@ -67,7 +67,7 @@ head -c 4096 /dev/urandom >"$DRY/.hemttout/release/addons/small_plan.pbo"
 # A pack of the size the docs promise a rate for, with a zero-byte file in
 # it. Every file is sent on the first run, so the upload records its rate.
 UP=$WORK/upload
-mkdir -p "$UP/.hemttout/release/addons" "$UP/.uksfta"
+mkdir -p "$UP/.hemttout/release/addons" "$UP/.tag"
 printf 'protocol = 1;\npublishedid = %s;\nname = "Upload Fixture";\n' "$UP_ID" >"$UP/meta.cpp"
 : >"$UP/.hemttout/release/addons/zero_byte.pbo"
 head -c 1000 /dev/urandom >"$UP/.hemttout/release/addons/tiny_file.pbo"
@@ -78,7 +78,7 @@ head -c 8388608 /dev/urandom >"$UP/.hemttout/release/addons/eight_mib.pbo"
 # $1 file, $2 identity or empty.
 write_config() {
 	{
-		printf 'destination = "uksfta@%s"\n' "$HOST"
+		printf 'destination = "tag@%s"\n' "$HOST"
 		printf 'port = %s\n' "$PORT"
 		printf 'root = "%s"\n' "$ROOT"
 		printf 'known_hosts = "%s"\n' "$KNOWN_HOSTS"
@@ -87,16 +87,16 @@ write_config() {
 		fi
 	} >"$1"
 }
-write_config "$DRY/.uksfta/server.toml" "$KEY"
-write_config "$DRY/.uksfta/no-identity.toml" ""
-write_config "$UP/.uksfta/server.toml" "$KEY"
+write_config "$DRY/.tag/server.toml" "$KEY"
+write_config "$DRY/.tag/no-identity.toml" ""
+write_config "$UP/.tag/server.toml" "$KEY"
 
 # Both packs must start from an empty remote folder, or the plan this
 # script expects is not the plan the command prints.
 for id in "$DRY_ID" "$UP_ID"; do
 	if ! ssh -p "$PORT" -i "$KEY" \
 		-o StrictHostKeyChecking=yes -o UserKnownHostsFile="$KNOWN_HOSTS" \
-		-o BatchMode=yes "uksfta@$HOST" "rm -rf '$ROOT/@$id'" 2>"$WORK/ssh.log"; then
+		-o BatchMode=yes "tag@$HOST" "rm -rf '$ROOT/@$id'" 2>"$WORK/ssh.log"; then
 		printf 'FAIL  fixture clean: cannot remove %s/@%s\n' "$ROOT" "$id"
 		show "$WORK/ssh.log"
 		exit 1
@@ -107,7 +107,7 @@ pass "fixture clean: both pack folders removed"
 # (a) A check that finds differences plans and estimates, and says so with a
 # status line rather than an error.
 LOG=$WORK/a.log
-(cd "$DRY" && env UKSFTA_NO_UPDATE_CHECK=1 "$BIN" server --dry-run) >"$LOG" 2>&1
+(cd "$DRY" && env TAG_NO_UPDATE_CHECK=1 "$BIN" server --dry-run) >"$LOG" 2>&1
 rc=$?
 if [ "$rc" -le 1 ]; then
 	pass "dry run exits 0 or 1 (exit $rc)"
@@ -142,9 +142,9 @@ LOG=$WORK/b.log
 WRAPPER=$WORK/sftp-with-key
 printf '#!/bin/sh\nexec %s -i %s "$@"\n' "$(command -v sftp)" "$KEY" >"$WRAPPER"
 chmod 755 "$WRAPPER"
-(cd "$DRY" && env -u SSH_AUTH_SOCK UKSFTA_NO_UPDATE_CHECK=1 \
-	UKSFTA_SFTP_BIN="$WRAPPER" \
-	"$BIN" server --dry-run --probe --config .uksfta/no-identity.toml) >"$LOG" 2>&1
+(cd "$DRY" && env -u SSH_AUTH_SOCK TAG_NO_UPDATE_CHECK=1 \
+	TAG_SFTP_BIN="$WRAPPER" \
+	"$BIN" server --dry-run --probe --config .tag/no-identity.toml) >"$LOG" 2>&1
 rc=$?
 if [ "$rc" -le 1 ]; then
 	pass "probe without credentials exits 0 or 1 (exit $rc)"
@@ -182,7 +182,7 @@ fi
 # TERM is set explicitly: a runner starts with TERM=dumb, which tells the
 # view there is no terminal to draw on. A real terminal always names one.
 LOG=$WORK/upload.log
-(cd "$UP" && env TERM=xterm-256color UKSFTA_NO_UPDATE_CHECK=1 \
+(cd "$UP" && env TERM=xterm-256color TAG_NO_UPDATE_CHECK=1 \
 	script -qec "$BIN server --upload --progress --retries 0" /dev/null) >"$LOG" 2>&1
 rc=$?
 if [ "$rc" -eq 0 ]; then
@@ -212,17 +212,17 @@ fi
 
 # (e) The upload recorded its rate, so the next dry run estimates from it
 # instead of asking for a probe.
-if grep -q '"rate_source"' "$UP/.uksfta/link-rates.json" 2>/dev/null; then
-	pass "the upload recorded a rate in .uksfta/link-rates.json"
+if grep -q '"rate_source"' "$UP/.tag/link-rates.json" 2>/dev/null; then
+	pass "the upload recorded a rate in .tag/link-rates.json"
 else
-	fail "the upload recorded a rate in .uksfta/link-rates.json"
+	fail "the upload recorded a rate in .tag/link-rates.json"
 	show "$LOG"
 fi
 
 # One pending file, so the estimate has a change to describe.
 head -c 2048 /dev/urandom >"$UP/.hemttout/release/addons/late_file.pbo"
 LOG=$WORK/e.log
-(cd "$UP" && env UKSFTA_NO_UPDATE_CHECK=1 "$BIN" server --dry-run) >"$LOG" 2>&1
+(cd "$UP" && env TAG_NO_UPDATE_CHECK=1 "$BIN" server --dry-run) >"$LOG" 2>&1
 rc=$?
 if [ "$rc" -le 1 ]; then
 	pass "a later dry run exits 0 or 1 (exit $rc)"

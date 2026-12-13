@@ -1,6 +1,6 @@
 //! End-to-end tests for the command-line surface. Each test runs the real
 //! binary in a temporary directory, so no test touches the working tree and
-//! no test uses the network. `UKSFTA_NO_UPDATE_CHECK` keeps the automatic
+//! no test uses the network. `TAG_NO_UPDATE_CHECK` keeps the automatic
 //! update check out of every run.
 
 use std::fs;
@@ -11,9 +11,9 @@ use predicates::prelude::*;
 use tempfile::TempDir;
 
 /// One command in `dir` with the update check disabled.
-fn uksfta(dir: &Path) -> Command {
-    let mut command = Command::cargo_bin("uksfta").expect("the binary must build");
-    command.current_dir(dir).env("UKSFTA_NO_UPDATE_CHECK", "1");
+fn tag(dir: &Path) -> Command {
+    let mut command = Command::cargo_bin("tag").expect("the binary must build");
+    command.current_dir(dir).env("TAG_NO_UPDATE_CHECK", "1");
     command
 }
 
@@ -39,7 +39,7 @@ fn notify_stub(dir: &Path) -> std::path::PathBuf {
     let stub = dir.join("notify.sh");
     write(
         &stub,
-        b"#!/bin/sh\nprintf '%s\\n' \"$1\" > \"$UKSFTA_NOTIFY_OUT\"\nprintf '%s\\n' \"$2\" >> \"$UKSFTA_NOTIFY_OUT\"\n",
+        b"#!/bin/sh\nprintf '%s\\n' \"$1\" > \"$TAG_NOTIFY_OUT\"\nprintf '%s\\n' \"$2\" >> \"$TAG_NOTIFY_OUT\"\n",
     );
     fs::set_permissions(&stub, fs::Permissions::from_mode(0o755)).expect("make the stub runnable");
     stub
@@ -52,22 +52,22 @@ fn a_failed_run_notifies_only_with_the_flag() {
     let stub = notify_stub(dir.path());
     let out = dir.path().join("notify.out");
 
-    uksfta(dir.path())
+    tag(dir.path())
         .arg("server")
-        .env("UKSFTA_NOTIFY_BIN", &stub)
-        .env("UKSFTA_NOTIFY_OUT", &out)
+        .env("TAG_NOTIFY_BIN", &stub)
+        .env("TAG_NOTIFY_OUT", &out)
         .assert()
         .code(2);
     assert!(!out.exists(), "no notification without --notify");
 
-    uksfta(dir.path())
+    tag(dir.path())
         .args(["server", "--notify"])
-        .env("UKSFTA_NOTIFY_BIN", &stub)
-        .env("UKSFTA_NOTIFY_OUT", &out)
+        .env("TAG_NOTIFY_BIN", &stub)
+        .env("TAG_NOTIFY_OUT", &out)
         .assert()
         .code(2);
     let text = fs::read_to_string(&out).expect("the notification body");
-    assert!(text.starts_with("uksfta\n"), "{text}");
+    assert!(text.starts_with("tag\n"), "{text}");
     assert!(text.contains("failed:"), "{text}");
 }
 
@@ -75,7 +75,7 @@ fn a_failed_run_notifies_only_with_the_flag() {
 fn server_help_lists_the_limit_and_notification_flags() {
     let dir = TempDir::new().expect("temp dir");
 
-    uksfta(dir.path())
+    tag(dir.path())
         .args(["server", "--help"])
         .assert()
         .success()
@@ -91,7 +91,7 @@ fn a_link_probe_needs_a_dry_run() {
     let dir = TempDir::new().expect("temp dir");
 
     // A probe belongs to a dry run: an upload measures the link by itself.
-    uksfta(dir.path())
+    tag(dir.path())
         .args(["server", "--probe"])
         .assert()
         .code(2)
@@ -102,7 +102,7 @@ fn a_link_probe_needs_a_dry_run() {
 fn help_exits_zero_and_lists_the_commands() {
     let dir = TempDir::new().expect("temp dir");
 
-    uksfta(dir.path())
+    tag(dir.path())
         .arg("--help")
         .assert()
         .success()
@@ -115,7 +115,7 @@ fn help_exits_zero_and_lists_the_commands() {
 fn server_help_lists_the_opt_in_config_checks() {
     let dir = TempDir::new().expect("temp dir");
 
-    uksfta(dir.path())
+    tag(dir.path())
         .args(["server", "--help"])
         .assert()
         .success()
@@ -130,7 +130,7 @@ fn server_help_lists_the_opt_in_config_checks() {
 fn verify_without_a_lock_exits_two_and_names_the_lock_file() {
     let dir = TempDir::new().expect("temp dir");
 
-    uksfta(dir.path())
+    tag(dir.path())
         .arg("verify")
         .assert()
         .code(2)
@@ -151,7 +151,7 @@ fn a_check_that_finds_a_problem_is_a_status_and_exits_one() {
 
     // A check ran and found a difference: exit 1, and the word is a status,
     // not an error.
-    uksfta(dir.path())
+    tag(dir.path())
         .arg("verify")
         .assert()
         .code(1)
@@ -173,7 +173,7 @@ fn size_sorts_by_name_and_reports_the_tracked_total() {
         }}"#,
     );
 
-    let assert = uksfta(dir.path())
+    let assert = tag(dir.path())
         .args(["size", "--sort", "name"])
         .assert()
         .success();
@@ -192,7 +192,7 @@ fn import_appends_a_mod_and_keeps_the_original_as_bak() {
     write(&dir.path().join("mod_sources.txt"), SOURCES.as_bytes());
     write(&dir.path().join("modlist.html"), MODLIST.as_bytes());
 
-    uksfta(dir.path())
+    tag(dir.path())
         .args(["import", "modlist.html"])
         .assert()
         .success();
@@ -211,7 +211,7 @@ fn export_dry_run_prints_the_mod_and_writes_no_file() {
     let dir = TempDir::new().expect("temp dir");
     write(&dir.path().join("mod_sources.txt"), SOURCES.as_bytes());
 
-    uksfta(dir.path())
+    tag(dir.path())
         .args(["export", "--dry-run"])
         .assert()
         .success()
@@ -229,7 +229,7 @@ fn size_pbo_lists_an_untracked_pbo_with_its_size() {
     fs::create_dir(dir.path().join("addons")).expect("create addons");
     write(&dir.path().join("addons/extra.pbo"), &[0u8; 2048]);
 
-    uksfta(dir.path())
+    tag(dir.path())
         .args(["size", "--pbo"])
         .assert()
         .success()
@@ -266,7 +266,7 @@ fn write_pbo(path: &Path, entries: &[(&str, &str)]) {
 }
 
 /// A build tree with A (requires B_main and A3_Data_F) and B (provides
-/// B_main). The optional text becomes `.uksfta/external-addons.txt`.
+/// B_main). The optional text becomes `.tag/external-addons.txt`.
 fn deps_fixture(dir: &Path, external: Option<&str>) {
     let addons = dir.join(".hemttout/release/addons");
     fs::create_dir_all(&addons).expect("create addons");
@@ -282,8 +282,8 @@ fn deps_fixture(dir: &Path, external: Option<&str>) {
         &[("config.cpp", r#"class CfgPatches { class b_main {}; };"#)],
     );
     if let Some(list) = external {
-        let list_dir = dir.join(".uksfta");
-        fs::create_dir_all(&list_dir).expect("create .uksfta");
+        let list_dir = dir.join(".tag");
+        fs::create_dir_all(&list_dir).expect("create .tag");
         write(&list_dir.join("external-addons.txt"), list.as_bytes());
     }
 }
@@ -293,7 +293,7 @@ fn deps_reports_a_clean_pack() {
     let dir = TempDir::new().expect("temp dir");
     deps_fixture(dir.path(), Some("# base game\nA3_Data_F\n"));
 
-    uksfta(dir.path())
+    tag(dir.path())
         .arg("deps")
         .assert()
         .success()
@@ -307,14 +307,14 @@ fn deps_warns_without_strict_and_fails_with_it() {
     let dir = TempDir::new().expect("temp dir");
     deps_fixture(dir.path(), None);
 
-    uksfta(dir.path())
+    tag(dir.path())
         .arg("deps")
         .assert()
         .success()
         .stdout(predicate::str::contains("unaccounted: 1"))
         .stdout(predicate::str::contains("A.pbo requires A3_Data_F"));
 
-    uksfta(dir.path())
+    tag(dir.path())
         .args(["deps", "--strict"])
         .assert()
         .code(1)
@@ -327,15 +327,15 @@ fn deps_suggest_prints_the_external_format_without_writing_it() {
     let dir = TempDir::new().expect("temp dir");
     deps_fixture(dir.path(), None);
 
-    uksfta(dir.path())
+    tag(dir.path())
         .args(["deps", "--suggest"])
         .assert()
         .success()
-        .stdout(predicate::str::contains(".uksfta/external-addons.txt"))
+        .stdout(predicate::str::contains(".tag/external-addons.txt"))
         .stdout(predicate::str::contains("A3_Data_F"));
 
     assert!(
-        !dir.path().join(".uksfta/external-addons.txt").exists(),
+        !dir.path().join(".tag/external-addons.txt").exists(),
         "--suggest must not write the external list"
     );
 }
@@ -345,7 +345,7 @@ fn deps_names_a_missing_build_directory() {
     let dir = TempDir::new().expect("temp dir");
     let missing = dir.path().join("missing-build");
 
-    uksfta(dir.path())
+    tag(dir.path())
         .args(["deps", "--local"])
         .arg(&missing)
         .assert()
@@ -356,13 +356,13 @@ fn deps_names_a_missing_build_directory() {
 /// A command with the Steam root isolated, so no test can find a real
 /// Workshop cache and spend a request.
 fn isolated_steam(dir: &Path) -> Command {
-    let mut command = uksfta(dir);
+    let mut command = tag(dir);
     // HOME is the Unix home, USERPROFILE the Windows one; both must point at
     // the fixture, or the lookup falls back to the runner's real profile.
     command
         .env("HOME", dir)
         .env("USERPROFILE", dir)
-        .env("UKSFTA_STEAM_ROOT", dir.join(".steam/steam"))
+        .env("TAG_STEAM_ROOT", dir.join(".steam/steam"))
         .env_remove("STEAM_API_KEY");
     command
 }

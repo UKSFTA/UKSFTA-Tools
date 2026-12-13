@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::deps::{fetch_workshop_dependencies, is_non_mod_app_id};
 use super::ModEntry;
-use crate::error::UksftaError;
+use crate::error::TagError;
 
 /// Direct Workshop dependencies per fetched id: id -> [(dep_id, name)].
 pub type DepMap = HashMap<String, Vec<(String, String)>>;
@@ -89,7 +89,7 @@ pub fn resolve_all_required(
     roots: &[ModEntry],
     known: &HashSet<String>,
     ignored: &HashSet<String>,
-) -> Result<(Vec<(String, String)>, DepMap), UksftaError> {
+) -> Result<(Vec<(String, String)>, DepMap), TagError> {
     let mut direct = DepMap::new();
     let mut fetched: HashSet<String> = HashSet::new();
     let mut queue: Vec<String> = roots.iter().map(|m| m.id.clone()).collect();
@@ -122,7 +122,7 @@ pub fn resolve_all_required(
     }
 
     if succeeded == 0 && failed > 0 {
-        return Err(UksftaError::Input(
+        return Err(TagError::Input(
             "could not fetch any Workshop page; dependencies were not resolved".to_string(),
         ));
     }

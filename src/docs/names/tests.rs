@@ -67,7 +67,7 @@ fn empty_names_are_filled() {
 
 #[test]
 fn cache_round_trips() {
-    let path = std::env::temp_dir().join(format!("uksfta-names-{}", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tag-names-{}", std::process::id()));
     let _ = fs::remove_file(&path);
     let names = HashMap::from([("1".to_string(), "Alpha".to_string())]);
     save_cache(&path, &names).unwrap();
@@ -77,7 +77,7 @@ fn cache_round_trips() {
 
 #[test]
 fn missing_cache_is_empty() {
-    let path = std::env::temp_dir().join(format!("uksfta-names-none-{}", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tag-names-none-{}", std::process::id()));
     let _ = fs::remove_file(&path);
     assert!(load_cache(&path).unwrap().is_empty());
 }

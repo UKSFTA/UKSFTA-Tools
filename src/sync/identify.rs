@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use crate::error::UksftaError;
+use crate::error::TagError;
 use crate::origin::{
     build_mod_dirs, build_pbo_index, resolve_pbo_from_index, self_workshop_id, ResolvedOrigin,
 };
@@ -20,15 +20,15 @@ struct Row {
 }
 
 /// Show which PBOs in addons/ came from which Workshop mod.
-pub fn identify() -> Result<(), UksftaError> {
+pub fn identify() -> Result<(), TagError> {
     let caches = find_all_workshop_caches();
     if caches.is_empty() {
-        return Err(UksftaError::Input("Workshop cache not found".to_string()));
+        return Err(TagError::Input("Workshop cache not found".to_string()));
     }
 
     let addons_dir = std::path::Path::new("addons");
     if !addons_dir.exists() {
-        return Err(UksftaError::Input("No addons/ directory".to_string()));
+        return Err(TagError::Input("No addons/ directory".to_string()));
     }
 
     let mut mod_dirs = build_mod_dirs(&caches);

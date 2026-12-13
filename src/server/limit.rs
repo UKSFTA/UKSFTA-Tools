@@ -6,16 +6,16 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
-use crate::error::UksftaError;
+use crate::error::TagError;
 
 /// Parse a byte rate. A suffix is 1024-based: `500K`, `2M`, `1.5M`, `1G`.
 ///
 /// # Errors
 /// Returns `Input` for a zero, negative, unknown-suffix or overflowing rate.
-pub fn parse_rate(text: &str) -> Result<u64, UksftaError> {
+pub fn parse_rate(text: &str) -> Result<u64, TagError> {
     let text = text.trim();
     let invalid = || {
-        UksftaError::Input(format!(
+        TagError::Input(format!(
             "limit must be a positive rate such as 500K, 2M or 1.5M: {text:?}"
         ))
     };
@@ -35,7 +35,7 @@ pub fn parse_rate(text: &str) -> Result<u64, UksftaError> {
     }
     let bytes = value * factor as f64;
     if bytes >= u64::MAX as f64 {
-        return Err(UksftaError::Input(format!("limit is too large: {text:?}")));
+        return Err(TagError::Input(format!("limit is too large: {text:?}")));
     }
     let bytes = bytes.round() as u64;
     if bytes == 0 {
@@ -102,7 +102,7 @@ mod tests {
             "0", "0K", "-1M", "+1M", "5T", "", "M", "1.2.3", "abc", "1e3",
         ] {
             assert!(
-                matches!(parse_rate(text), Err(UksftaError::Input(_))),
+                matches!(parse_rate(text), Err(TagError::Input(_))),
                 "{text:?} must be refused"
             );
         }
@@ -112,11 +112,11 @@ mod tests {
     fn an_overflow_is_refused() {
         assert!(matches!(
             parse_rate("99999999999999999999G"),
-            Err(UksftaError::Input(_))
+            Err(TagError::Input(_))
         ));
         assert!(matches!(
             parse_rate("18446744073709551616"),
-            Err(UksftaError::Input(_))
+            Err(TagError::Input(_))
         ));
     }
 

@@ -5,7 +5,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use super::{docs, DocsOptions};
-use crate::error::UksftaError;
+use crate::error::TagError;
 
 const PROJECT: &str = r#"
 name = "Fixture Pack"
@@ -37,7 +37,7 @@ struct Fixture {
 
 impl Fixture {
     fn new(name: &str) -> Self {
-        let root = std::env::temp_dir().join(format!("uksfta-docs-{name}-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("tag-docs-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(root.join(".hemtt")).unwrap();
         fs::create_dir_all(root.join("addons/main")).unwrap();
@@ -121,7 +121,7 @@ fn first_run_writes_the_description_and_an_initial_changelog() {
     let changelog = fs::read_to_string(fixture.path("CHANGELOG.md")).unwrap();
     assert!(changelog.contains("## [1.0.0] - "));
     assert!(changelog.contains("- Initial release with 2 mods."));
-    assert!(fixture.path(".uksfta/publish-state.json").is_file());
+    assert!(fixture.path(".tag/publish-state.json").is_file());
 }
 
 #[test]
@@ -147,7 +147,7 @@ fn composition_changes_are_recorded_once_and_repeat_runs_are_stable() {
     let before = (
         fs::read(fixture.path("CHANGELOG.md")).unwrap(),
         fs::read(fixture.path("workshop_description.md")).unwrap(),
-        fs::read(fixture.path(".uksfta/publish-state.json")).unwrap(),
+        fs::read(fixture.path(".tag/publish-state.json")).unwrap(),
     );
     docs(&fixture.write()).unwrap();
     assert_eq!(
@@ -155,7 +155,7 @@ fn composition_changes_are_recorded_once_and_repeat_runs_are_stable() {
         (
             fs::read(fixture.path("CHANGELOG.md")).unwrap(),
             fs::read(fixture.path("workshop_description.md")).unwrap(),
-            fs::read(fixture.path(".uksfta/publish-state.json")).unwrap(),
+            fs::read(fixture.path(".tag/publish-state.json")).unwrap(),
         )
     );
 
@@ -192,14 +192,14 @@ fn check_fails_when_the_composition_changed_after_the_last_run() {
 
     fixture.write_lock(CHANGED_LOCK);
     let err = docs(&fixture.check()).unwrap_err();
-    assert!(matches!(err, UksftaError::Check(_)));
+    assert!(matches!(err, TagError::Check(_)));
     assert_eq!(err.exit_code(), 1);
     assert!(err.to_string().contains("CHANGELOG.md"));
 
     fs::remove_file(fixture.path("workshop_description.md")).unwrap();
     assert!(matches!(
         docs(&fixture.check()).unwrap_err(),
-        UksftaError::Check(_)
+        TagError::Check(_)
     ));
 }
 
@@ -218,7 +218,7 @@ fn dry_run_writes_nothing_and_leaves_no_state() {
 
     assert!(!fixture.path("workshop_description.md").exists());
     assert!(!fixture.path("CHANGELOG.md").exists());
-    assert!(!fixture.path(".uksfta/publish-state.json").exists());
+    assert!(!fixture.path(".tag/publish-state.json").exists());
 }
 
 #[test]
@@ -295,7 +295,7 @@ fn hand_written_files_are_protected_without_force() {
         .contains("- Hand written"));
     assert!(matches!(
         docs(&fixture.check()).unwrap_err(),
-        UksftaError::Check(_)
+        TagError::Check(_)
     ));
 
     docs(&fixture.force()).unwrap();
@@ -309,7 +309,7 @@ fn hand_written_files_are_protected_without_force() {
 
 #[test]
 fn missing_project_file_is_an_input_error() {
-    let root = std::env::temp_dir().join(format!("uksfta-docs-empty-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("tag-docs-empty-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(&root).unwrap();
     let options = DocsOptions {
@@ -321,7 +321,7 @@ fn missing_project_file_is_an_input_error() {
         force: false,
     };
     let err = docs(&options).unwrap_err();
-    assert!(matches!(err, UksftaError::Input(_)));
+    assert!(matches!(err, TagError::Input(_)));
     assert_eq!(err.exit_code(), 2);
     let _ = fs::remove_dir_all(&root);
 }

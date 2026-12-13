@@ -3,7 +3,7 @@ use std::fs;
 use std::path::Path;
 
 use super::plan::{PlannedMod, SyncPlan};
-use crate::error::UksftaError;
+use crate::error::TagError;
 use crate::lock::{default_lock_version, save_lock, LockFile};
 
 /// Copy each changed mod's PBOs into `addons_dir` and build the new lock.
@@ -14,7 +14,7 @@ pub fn copy_pbos(
     plan: &SyncPlan,
     lock: &LockFile,
     addons_dir: &Path,
-) -> Result<LockFile, UksftaError> {
+) -> Result<LockFile, TagError> {
     let mut new_lock = LockFile {
         version: default_lock_version(),
         mods: HashMap::new(),
@@ -70,7 +70,7 @@ pub fn copy_pbos(
 }
 
 /// Remove PBOs for mods no longer in the list.
-pub fn remove_removed(plan: &SyncPlan) -> Result<(), UksftaError> {
+pub fn remove_removed(plan: &SyncPlan) -> Result<(), TagError> {
     for r in &plan.removed {
         for file in &r.files {
             if Path::new(file).exists() {
@@ -89,7 +89,7 @@ pub fn save_lock_if_changed(
     lock_path: &Path,
     lock: &LockFile,
     new_lock: &LockFile,
-) -> Result<(), UksftaError> {
+) -> Result<(), TagError> {
     if new_lock.mods != lock.mods {
         save_lock(lock_path, new_lock)?;
     }

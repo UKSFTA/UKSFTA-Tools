@@ -136,8 +136,7 @@ mod tests {
         // helper run in parallel and must not share a cache.
         static SEQ: AtomicUsize = AtomicUsize::new(0);
         let seq = SEQ.fetch_add(1, Ordering::Relaxed);
-        let root =
-            std::env::temp_dir().join(format!("uksfta-expand-{}-{}", std::process::id(), seq));
+        let root = std::env::temp_dir().join(format!("tag-expand-{}-{}", std::process::id(), seq));
         let cache = root.join("107410");
         let dep_dir = cache.join("450814997");
         std::fs::create_dir_all(&dep_dir).unwrap();

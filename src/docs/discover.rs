@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use walkdir::WalkDir;
 
-use crate::error::UksftaError;
+use crate::error::TagError;
 
 const SKIP_DIRS: [&str; 14] = [
     ".git",
@@ -12,7 +12,7 @@ const SKIP_DIRS: [&str; 14] = [
     "node_modules",
     ".hemttout",
     "releases",
-    ".uksf_tools",
+    ".tag_tools",
     "addons",
     "keys",
     "include",
@@ -25,7 +25,7 @@ const SKIP_DIRS: [&str; 14] = [
 
 /// The current directory, or every project below `root`. A project is a
 /// directory that holds `.hemtt/project.toml`.
-pub fn find_projects(root: Option<&Path>) -> Result<Vec<PathBuf>, UksftaError> {
+pub fn find_projects(root: Option<&Path>) -> Result<Vec<PathBuf>, TagError> {
     match root {
         None => {
             let cwd = std::env::current_dir()?;
@@ -37,7 +37,7 @@ pub fn find_projects(root: Option<&Path>) -> Result<Vec<PathBuf>, UksftaError> {
         }
         Some(root) => {
             if !root.is_dir() {
-                return Err(UksftaError::Input(format!(
+                return Err(TagError::Input(format!(
                     "{} is not a directory",
                     root.display()
                 )));
@@ -49,7 +49,7 @@ pub fn find_projects(root: Option<&Path>) -> Result<Vec<PathBuf>, UksftaError> {
             });
             for entry in walk {
                 let entry = entry.map_err(|e| {
-                    UksftaError::Input(format!("failed to scan {}: {e}", root.display()))
+                    TagError::Input(format!("failed to scan {}: {e}", root.display()))
                 })?;
                 if entry.file_type().is_dir()
                     && entry.path().join(".hemtt").join("project.toml").is_file()
@@ -71,7 +71,7 @@ mod tests {
 
     #[test]
     fn finds_nested_projects_and_skips_build_dirs() {
-        let root = std::env::temp_dir().join(format!("uksfta-docs-disc-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("tag-docs-disc-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let project = root.join("nested").join("pack");
         fs::create_dir_all(project.join(".hemtt")).unwrap();
@@ -81,7 +81,7 @@ mod tests {
         fs::create_dir_all(ignored.join(".hemtt")).unwrap();
         fs::write(ignored.join(".hemtt/project.toml"), "name = \"Ignored\"\n").unwrap();
 
-        let tools = root.join(".uksf_tools").join("template");
+        let tools = root.join(".tag_tools").join("template");
         fs::create_dir_all(tools.join(".hemtt")).unwrap();
         fs::write(tools.join(".hemtt/project.toml"), "name = \"Template\"\n").unwrap();
 
@@ -91,6 +91,6 @@ mod tests {
 
     #[test]
     fn missing_root_is_an_error() {
-        assert!(find_projects(Some(Path::new("/nonexistent-uksfta-root"))).is_err());
+        assert!(find_projects(Some(Path::new("/nonexistent-tag-root"))).is_err());
     }
 }

@@ -1,6 +1,6 @@
 use super::html::generate_preset;
 use super::parse_mod_sources;
-use crate::error::UksftaError;
+use crate::error::TagError;
 use crate::lock::{load_lock, LockFile};
 use std::path::Path;
 
@@ -12,10 +12,10 @@ pub fn export_modlist(
     output: Option<&Path>,
     preset_name: Option<&str>,
     dry_run: bool,
-) -> Result<(), UksftaError> {
+) -> Result<(), TagError> {
     let (mods, _ignored) = parse_mod_sources(sources_path)?;
     if mods.is_empty() {
-        return Err(UksftaError::Input(
+        return Err(TagError::Input(
             "No enabled mods in mod_sources.txt".to_string(),
         ));
     }
@@ -65,7 +65,7 @@ fn default_preset_name(dir: Option<&Path>) -> String {
         .and_then(|name| name.to_str())
         .filter(|name| !name.is_empty())
         .map(str::to_string)
-        .unwrap_or_else(|| "UKSFTA Modpack".to_string())
+        .unwrap_or_else(|| "TAG Modpack".to_string())
 }
 
 #[cfg(test)]
@@ -97,8 +97,7 @@ enabled = false
 "#;
 
     fn temp_dir(name: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("uksfta-export-{}-{}", name, std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tag-export-{}-{}", name, std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -242,7 +241,7 @@ role = "ignore"
             false,
         )
         .unwrap_err();
-        assert!(matches!(err, UksftaError::Input(_)));
+        assert!(matches!(err, TagError::Input(_)));
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -261,10 +260,10 @@ role = "ignore"
     #[test]
     fn default_preset_name_uses_final_component_and_falls_back() {
         assert_eq!(
-            default_preset_name(Some(Path::new("/tmp/packs/UKSFTA"))),
-            "UKSFTA"
+            default_preset_name(Some(Path::new("/tmp/packs/TAG"))),
+            "TAG"
         );
-        assert_eq!(default_preset_name(None), "UKSFTA Modpack");
-        assert_eq!(default_preset_name(Some(Path::new("/"))), "UKSFTA Modpack");
+        assert_eq!(default_preset_name(None), "TAG Modpack");
+        assert_eq!(default_preset_name(Some(Path::new("/"))), "TAG Modpack");
     }
 }

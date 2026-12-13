@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use super::config::Settings;
-use crate::error::UksftaError;
+use crate::error::TagError;
 use crate::util::sanitize_for_terminal;
 
 /// The `StrictHostKeyChecking` mode.
@@ -31,11 +31,11 @@ impl HostKeyPolicy {
     ///
     /// # Errors
     /// Returns `Input` for a value that is not `yes` or `accept-new`.
-    pub fn parse(value: &str) -> Result<Self, UksftaError> {
+    pub fn parse(value: &str) -> Result<Self, TagError> {
         match value {
             "yes" => Ok(HostKeyPolicy::Yes),
             "accept-new" => Ok(HostKeyPolicy::AcceptNew),
-            other => Err(UksftaError::Input(format!(
+            other => Err(TagError::Input(format!(
                 "host key policy must be yes or accept-new: {other:?}"
             ))),
         }
@@ -46,10 +46,7 @@ impl HostKeyPolicy {
 ///
 /// # Errors
 /// Returns `Input` for an unknown policy name.
-pub fn resolve_policy(
-    flag: Option<&str>,
-    file: Option<&str>,
-) -> Result<HostKeyPolicy, UksftaError> {
+pub fn resolve_policy(flag: Option<&str>, file: Option<&str>) -> Result<HostKeyPolicy, TagError> {
     flag.or(file)
         .map_or(Ok(HostKeyPolicy::Yes), HostKeyPolicy::parse)
 }
@@ -58,13 +55,13 @@ pub fn resolve_policy(
 ///
 /// # Errors
 /// Returns `Input` when the home directory is unknown.
-pub fn default_known_hosts() -> Result<PathBuf, UksftaError> {
+pub fn default_known_hosts() -> Result<PathBuf, TagError> {
     let home = dirs::home_dir().ok_or_else(no_home)?;
     Ok(home.join(".ssh").join("known_hosts"))
 }
 
-fn no_home() -> UksftaError {
-    UksftaError::Input(
+fn no_home() -> TagError {
+    TagError::Input(
         "cannot find the home directory for ~/.ssh/known_hosts; pass --known-hosts PATH"
             .to_string(),
     )
@@ -75,33 +72,30 @@ fn no_home() -> UksftaError {
 /// # Errors
 /// Returns `Input` for an empty path, a quote or control character, or a
 /// relative path.
-pub fn resolve_known_hosts(
-    flag: Option<&Path>,
-    file: Option<&Path>,
-) -> Result<PathBuf, UksftaError> {
+pub fn resolve_known_hosts(flag: Option<&Path>, file: Option<&Path>) -> Result<PathBuf, TagError> {
     flag.or(file)
         .map_or_else(default_known_hosts, check_known_hosts)
 }
 
-fn check_known_hosts(value: &Path) -> Result<PathBuf, UksftaError> {
+fn check_known_hosts(value: &Path) -> Result<PathBuf, TagError> {
     let text = value
         .to_str()
-        .ok_or_else(|| UksftaError::Input(format!("invalid known_hosts path: {value:?}")))?;
+        .ok_or_else(|| TagError::Input(format!("invalid known_hosts path: {value:?}")))?;
     if text.is_empty() || text.contains('"') || text.chars().any(char::is_control) {
-        return Err(UksftaError::Input(format!(
+        return Err(TagError::Input(format!(
             "invalid known_hosts path: {text:?}"
         )));
     }
     let expanded = expand_home(text)?;
     if !expanded.is_absolute() {
-        return Err(UksftaError::Input(format!(
+        return Err(TagError::Input(format!(
             "known_hosts must be an absolute path: {text:?}"
         )));
     }
     Ok(expanded)
 }
 
-fn expand_home(text: &str) -> Result<PathBuf, UksftaError> {
+fn expand_home(text: &str) -> Result<PathBuf, TagError> {
     if text == "~" || text.starts_with("~/") {
         let home = dirs::home_dir().ok_or_else(no_home)?;
         let rest = text.strip_prefix("~/").unwrap_or_default();
@@ -115,12 +109,12 @@ fn expand_home(text: &str) -> Result<PathBuf, UksftaError> {
 ///
 /// # Errors
 /// Returns `Input` naming the path and both remedies.
-pub fn preflight(settings: &Settings) -> Result<(), UksftaError> {
+pub fn preflight(settings: &Settings) -> Result<(), TagError> {
     if settings.host_key_policy != HostKeyPolicy::Yes {
         return Ok(());
     }
     File::open(&settings.known_hosts).map_err(|e| {
-        UksftaError::Input(format!(
+        TagError::Input(format!(
             "no readable known_hosts file at {}: {e}\nAdd the server key on a trusted machine, or run once with --host-key-policy accept-new",
             settings.known_hosts.display()
         ))
@@ -212,7 +206,7 @@ mod tests {
     #[test]
     fn an_unknown_policy_is_refused() {
         let err = resolve_policy(Some("maybe"), None).unwrap_err();
-        assert!(matches!(err, UksftaError::Input(_)));
+        assert!(matches!(err, TagError::Input(_)));
     }
 
     #[test]
@@ -248,7 +242,7 @@ mod tests {
     fn a_relative_or_unsafe_known_hosts_path_is_refused() {
         for value in ["kh", "", "/a\"b", "/a\nb", "./kh"] {
             let err = resolve_known_hosts(Some(Path::new(value)), None).unwrap_err();
-            assert!(matches!(err, UksftaError::Input(_)), "{value:?}");
+            assert!(matches!(err, TagError::Input(_)), "{value:?}");
         }
     }
 

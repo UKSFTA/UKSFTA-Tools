@@ -10,26 +10,26 @@ use openssh_sftp_client::Sftp;
 use tokio::io::{AsyncReadExt, AsyncSeekExt, SeekFrom};
 
 use super::segment::Chunk;
-use crate::error::UksftaError;
+use crate::error::TagError;
 
 /// The temp name. A later run recognises its own file, so no run id.
 pub fn plan_temp_name(final_path: &str) -> String {
-    format!("{final_path}.uksfta-part")
+    format!("{final_path}.tag-part")
 }
 
 /// The name the old final file is moved to during the fallback publish.
 pub fn plan_aside_name(final_path: &str, run_id: &str) -> String {
-    format!("{final_path}.uksfta-old-{run_id}")
+    format!("{final_path}.tag-old-{run_id}")
 }
 
 /// Refuse a temp name that Arma would load.
 ///
 /// # Errors
 /// Returns `Input` for a `.pbo`, `.bisign` or `.bikey` ending.
-pub fn assert_not_loadable(name: &str) -> Result<(), UksftaError> {
+pub fn assert_not_loadable(name: &str) -> Result<(), TagError> {
     let lower = name.to_ascii_lowercase();
     if lower.ends_with(".pbo") || lower.ends_with(".bisign") || lower.ends_with(".bikey") {
-        return Err(UksftaError::Input(format!(
+        return Err(TagError::Input(format!(
             "refusing a temporary name that Arma would load: {name}"
         )));
     }
@@ -58,21 +58,21 @@ impl Drop for RunLock {
     }
 }
 
-/// Take the lock under `.uksfta/upload/<pack_id>/`. A lock older than six
+/// Take the lock under `.tag/upload/<pack_id>/`. A lock older than six
 /// hours is removed with one warning and retaken.
 ///
 /// # Errors
 /// Returns `Input` when another run holds a fresh lock.
-pub fn take_run_lock(state_root: &Path, pack_id: &str) -> Result<RunLock, UksftaError> {
-    let dir = state_root.join(".uksfta").join("upload").join(pack_id);
-    fs::create_dir_all(&dir).map_err(UksftaError::Io)?;
+pub fn take_run_lock(state_root: &Path, pack_id: &str) -> Result<RunLock, TagError> {
+    let dir = state_root.join(".tag").join("upload").join(pack_id);
+    fs::create_dir_all(&dir).map_err(TagError::Io)?;
     let path = dir.join("run.lock");
 
     match create_lock(&path) {
         Ok(()) => Ok(RunLock { path }),
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
             if !lock_is_stale(&path) {
-                return Err(UksftaError::Locked(format!(
+                return Err(TagError::Locked(format!(
                     "another upload is running for this pack {pack_id}; no change was made"
                 )));
             }
@@ -80,11 +80,11 @@ pub fn take_run_lock(state_root: &Path, pack_id: &str) -> Result<RunLock, Uksfta
                 "Warning: removing a stale upload lock at {}",
                 path.display()
             );
-            fs::remove_file(&path).map_err(UksftaError::Io)?;
-            create_lock(&path).map_err(UksftaError::Io)?;
+            fs::remove_file(&path).map_err(TagError::Io)?;
+            create_lock(&path).map_err(TagError::Io)?;
             Ok(RunLock { path })
         }
-        Err(error) => Err(UksftaError::Io(error)),
+        Err(error) => Err(TagError::Io(error)),
     }
 }
 
@@ -143,7 +143,7 @@ fn create_lock(path: &Path) -> std::io::Result<()> {
 ///
 /// # Errors
 /// Returns `Input` when the server rejects the open or the truncate.
-pub async fn create_temp(sftp: &Sftp, path: &str) -> Result<(), UksftaError> {
+pub async fn create_temp(sftp: &Sftp, path: &str) -> Result<(), TagError> {
     assert_not_loadable(path)?;
     let mut file = sftp
         .options()
@@ -173,7 +173,7 @@ pub enum Preallocated {
 ///
 /// # Errors
 /// Returns `Input` for a real failure, such as no space.
-pub async fn preallocate(sftp: &Sftp, path: &str, size: u64) -> Result<Preallocated, UksftaError> {
+pub async fn preallocate(sftp: &Sftp, path: &str, size: u64) -> Result<Preallocated, TagError> {
     let mut file = sftp
         .options()
         .write(true)
@@ -188,7 +188,7 @@ pub async fn preallocate(sftp: &Sftp, path: &str, size: u64) -> Result<Prealloca
             openssh_sftp_client::error::SftpErrorKind::OpUnsupported,
             _,
         )) => Ok(Preallocated::Unsupported),
-        Err(error) => Err(UksftaError::Input(format!(
+        Err(error) => Err(TagError::Input(format!(
             "cannot preallocate {path} to {size} bytes: {error}"
         ))),
     };
@@ -200,7 +200,7 @@ pub async fn preallocate(sftp: &Sftp, path: &str, size: u64) -> Result<Prealloca
 ///
 /// # Errors
 /// Returns `Input` when the server rejects the open.
-pub async fn open_range_writer(sftp: &Sftp, path: &str) -> Result<File, UksftaError> {
+pub async fn open_range_writer(sftp: &Sftp, path: &str) -> Result<File, TagError> {
     let file = sftp
         .options()
         .write(true)
@@ -259,10 +259,10 @@ impl LocalReader {
     ///
     /// # Errors
     /// Returns `Input` when the file cannot be opened.
-    pub async fn open(path: &Path, buffer: u32) -> Result<Self, UksftaError> {
-        let file = tokio::fs::File::open(path).await.map_err(|error| {
-            UksftaError::Input(format!("cannot read {}: {error}", path.display()))
-        })?;
+    pub async fn open(path: &Path, buffer: u32) -> Result<Self, TagError> {
+        let file = tokio::fs::File::open(path)
+            .await
+            .map_err(|error| TagError::Input(format!("cannot read {}: {error}", path.display())))?;
         Ok(Self {
             path: path.to_path_buf(),
             file,
@@ -274,13 +274,13 @@ impl LocalReader {
     ///
     /// # Errors
     /// Returns `Input` when the seek fails.
-    pub async fn seek_to(&mut self, offset: u64) -> Result<(), UksftaError> {
+    pub async fn seek_to(&mut self, offset: u64) -> Result<(), TagError> {
         self.file
             .seek(SeekFrom::Start(offset))
             .await
             .map(drop)
             .map_err(|error| {
-                UksftaError::Input(format!("cannot seek {}: {error}", self.path.display()))
+                TagError::Input(format!("cannot seek {}: {error}", self.path.display()))
             })
     }
 
@@ -288,7 +288,7 @@ impl LocalReader {
     ///
     /// # Errors
     /// Returns `Input` when the read fails or the file ended early.
-    pub async fn fill(&mut self, remaining: u64) -> Result<usize, UksftaError> {
+    pub async fn fill(&mut self, remaining: u64) -> Result<usize, TagError> {
         let want =
             usize::try_from(remaining.min(self.buffer.len() as u64)).unwrap_or(self.buffer.len());
         let read = self
@@ -296,10 +296,10 @@ impl LocalReader {
             .read(&mut self.buffer[..want])
             .await
             .map_err(|error| {
-                UksftaError::Input(format!("cannot read {}: {error}", self.path.display()))
+                TagError::Input(format!("cannot read {}: {error}", self.path.display()))
             })?;
         if read == 0 {
-            return Err(UksftaError::Input(format!(
+            return Err(TagError::Input(format!(
                 "the local file ended early: {}",
                 self.path.display()
             )));
@@ -324,7 +324,7 @@ impl LocalReaders {
     ///
     /// # Errors
     /// Returns `Input` when the local file cannot be opened.
-    pub async fn open(path: &Path, buffer: u32, slots: usize) -> Result<Self, UksftaError> {
+    pub async fn open(path: &Path, buffer: u32, slots: usize) -> Result<Self, TagError> {
         let mut readers = Vec::with_capacity(slots.max(1));
         for _ in 0..slots.max(1) {
             readers.push(LocalReader::open(path, buffer).await?);
@@ -352,7 +352,7 @@ impl RangeWriter {
     ///
     /// # Errors
     /// Returns `Input` when the server rejects the open.
-    pub async fn open(sftp: &Sftp, path: &str, handles: usize) -> Result<Self, UksftaError> {
+    pub async fn open(sftp: &Sftp, path: &str, handles: usize) -> Result<Self, TagError> {
         let base = open_range_writer(sftp, path).await?;
         let owned = (0..handles.max(1)).map(|_| base.clone()).collect();
         drop(base);
@@ -387,10 +387,10 @@ impl RangeWriter {
         buffer: u32,
         limiter: Option<&super::super::limit::RateLimiter>,
         progress: &mut (dyn FnMut(u64) + Send),
-    ) -> Result<(), UksftaError> {
+    ) -> Result<(), TagError> {
         let split = pieces(chunk, self.handles.len(), buffer);
         if readers.slots.len() < split.len() {
-            return Err(UksftaError::Input(format!(
+            return Err(TagError::Input(format!(
                 "the writer holds {} piece(s) but its readers number {}",
                 split.len(),
                 readers.slots.len()
@@ -417,7 +417,7 @@ impl RangeWriter {
     ///
     /// # Errors
     /// Returns `Input` when the server refuses the sync.
-    pub async fn sync_all(&mut self) -> Result<(), UksftaError> {
+    pub async fn sync_all(&mut self) -> Result<(), TagError> {
         match self.handles.first_mut() {
             Some(file) => file.sync_all().await.map_err(sftp_error),
             None => Ok(()),
@@ -428,7 +428,7 @@ impl RangeWriter {
     ///
     /// # Errors
     /// Returns `Input` when the server refuses the close.
-    pub async fn close(self) -> Result<(), UksftaError> {
+    pub async fn close(self) -> Result<(), TagError> {
         match self.handles.into_iter().last() {
             Some(file) => file.close().await.map_err(sftp_error),
             None => Ok(()),
@@ -443,10 +443,10 @@ async fn write_piece(
     reader: &mut LocalReader,
     limiter: Option<&super::super::limit::RateLimiter>,
     progress: &std::sync::Mutex<&mut (dyn FnMut(u64) + Send)>,
-) -> Result<(), UksftaError> {
+) -> Result<(), TagError> {
     file.seek(SeekFrom::Start(piece.start))
         .await
-        .map_err(UksftaError::Io)?;
+        .map_err(TagError::Io)?;
     reader.seek_to(piece.start).await?;
 
     let mut remaining = u64::from(piece.len);
@@ -462,9 +462,7 @@ async fn write_piece(
                 .await
                 .map_err(sftp_error)?;
             if count == 0 {
-                return Err(UksftaError::Input(
-                    "the server accepted no bytes".to_string(),
-                ));
+                return Err(TagError::Input("the server accepted no bytes".to_string()));
             }
             written += count;
         }
@@ -484,7 +482,7 @@ async fn write_piece(
 ///
 /// # Errors
 /// Returns `Input` when the remote length differs.
-pub async fn finish(sftp: &Sftp, path: &str, size: u64) -> Result<(), UksftaError> {
+pub async fn finish(sftp: &Sftp, path: &str, size: u64) -> Result<(), TagError> {
     let mut file = sftp
         .options()
         .write(true)
@@ -506,20 +504,20 @@ pub async fn finish(sftp: &Sftp, path: &str, size: u64) -> Result<(), UksftaErro
 ///
 /// # Errors
 /// Returns `Input` when the metadata read fails or the length differs.
-pub async fn check_len(sftp: &Sftp, path: &str, size: u64) -> Result<(), UksftaError> {
+pub async fn check_len(sftp: &Sftp, path: &str, size: u64) -> Result<(), TagError> {
     let mut fs = sftp.fs();
     let metadata = fs.metadata(path).await.map_err(sftp_error)?;
     let len = metadata.len().unwrap_or(u64::MAX);
     if len != size {
-        return Err(UksftaError::Input(format!(
+        return Err(TagError::Input(format!(
             "the server holds {len} bytes, expected {size}"
         )));
     }
     Ok(())
 }
 
-pub(super) fn sftp_error(error: openssh_sftp_client::Error) -> UksftaError {
-    UksftaError::Input(format!("sftp: {error}"))
+pub(super) fn sftp_error(error: openssh_sftp_client::Error) -> TagError {
+    TagError::Input(format!("sftp: {error}"))
 }
 
 /// The largest number of orphan temps one run removes.
@@ -536,7 +534,7 @@ pub async fn clean_orphans(
     sftp: &Sftp,
     dir: &str,
     keep: Option<&str>,
-) -> Result<Vec<String>, UksftaError> {
+) -> Result<Vec<String>, TagError> {
     use tokio_stream::StreamExt;
 
     let mut fs = sftp.fs();
@@ -588,9 +586,9 @@ pub async fn clean_orphans(
 }
 
 /// The names this command leaves behind between runs. A temp is
-/// `<name>.uksfta-part`, or `<name>.uksfta-part-<run>` from an older build.
+/// `<name>.tag-part`, or `<name>.tag-part-<run>` from an older build.
 fn is_temp_name(name: &str) -> bool {
-    name.contains(".uksfta-part") || name.contains(".uksfta-old-")
+    name.contains(".tag-part") || name.contains(".tag-old-")
 }
 
 /// Ask for the free space in the target directory. `None` means the server
@@ -598,7 +596,7 @@ fn is_temp_name(name: &str) -> bool {
 ///
 /// # Errors
 /// Returns `Input` when the free space is known to be short of `need`.
-pub async fn check_space(sftp: &Sftp, dir: &str, need: u64) -> Result<Option<u64>, UksftaError> {
+pub async fn check_space(sftp: &Sftp, dir: &str, need: u64) -> Result<Option<u64>, TagError> {
     if !sftp.support_statvfs() {
         eprintln!("Warning: the server cannot report free space; the upload continues");
         return Ok(None);
@@ -618,7 +616,7 @@ pub async fn check_space(sftp: &Sftp, dir: &str, need: u64) -> Result<Option<u64
             return Ok(None);
         }
         Err(error) => {
-            return Err(UksftaError::Input(format!(
+            return Err(TagError::Input(format!(
                 "cannot ask for free space at {dir}: {error}"
             )))
         }
@@ -629,7 +627,7 @@ pub async fn check_space(sftp: &Sftp, dir: &str, need: u64) -> Result<Option<u64
         return Ok(None);
     }
     if free < need {
-        return Err(UksftaError::Input(format!(
+        return Err(TagError::Input(format!(
             "the server holds {free} free bytes but the upload needs {need}"
         )));
     }
@@ -646,10 +644,10 @@ mod tests {
 
     #[test]
     fn the_temp_and_aside_names_are_stable() {
-        assert_eq!(plan_temp_name("/r/a/b.pbo"), "/r/a/b.pbo.uksfta-part");
+        assert_eq!(plan_temp_name("/r/a/b.pbo"), "/r/a/b.pbo.tag-part");
         assert_eq!(plan_temp_name("/r/a/b.pbo"), plan_temp_name("/r/a/b.pbo"));
         let aside = plan_aside_name("/r/a/b.pbo", "0123456789abcdef");
-        assert!(aside.ends_with(".uksfta-old-0123456789abcdef"), "{aside}");
+        assert!(aside.ends_with(".tag-old-0123456789abcdef"), "{aside}");
         assert!(plan_temp_name("/r/a/b.pbo").len() < 4096);
     }
 
@@ -658,7 +656,7 @@ mod tests {
         for name in ["A.PBO", "a.bisign", "a.bikey"] {
             assert!(assert_not_loadable(name).is_err(), "{name}");
         }
-        assert!(assert_not_loadable("a.pbo.uksfta-part").is_ok());
+        assert!(assert_not_loadable("a.pbo.tag-part").is_ok());
     }
 
     #[test]
@@ -680,9 +678,9 @@ mod tests {
 
     #[test]
     fn only_temp_markers_are_orphans() {
-        assert!(is_temp_name("x.pbo.uksfta-part-old"));
-        assert!(is_temp_name("x.pbo.uksfta-part"));
-        assert!(is_temp_name("x.pbo.uksfta-old-0123456789abcdef"));
+        assert!(is_temp_name("x.pbo.tag-part-old"));
+        assert!(is_temp_name("x.pbo.tag-part"));
+        assert!(is_temp_name("x.pbo.tag-old-0123456789abcdef"));
         assert!(!is_temp_name("x.pbo"), "a real file is never an orphan");
         assert!(!is_temp_name("x.pbo.bisign"));
     }

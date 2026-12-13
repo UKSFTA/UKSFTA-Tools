@@ -15,7 +15,7 @@ use super::plan::{
 use super::sftp::{quote, ScratchDir, Sftp};
 use super::signature;
 use super::{hash_threads, LocalHashes, MISSING_HASH};
-use crate::error::UksftaError;
+use crate::error::TagError;
 use crate::util::file_sha256;
 
 /// The most remote key files read in one run.
@@ -67,12 +67,12 @@ pub struct VerifyTiming {
 
 impl Verifier<'_> {
     /// Run every read-only phase and build the plan.
-    pub fn verify(&self) -> Result<Plan, UksftaError> {
+    pub fn verify(&self) -> Result<Plan, TagError> {
         self.verify_timed().map(|(plan, _)| plan)
     }
 
     /// Run the read-only phases and report how long they took.
-    pub fn verify_timed(&self) -> Result<(Plan, VerifyTiming), UksftaError> {
+    pub fn verify_timed(&self) -> Result<(Plan, VerifyTiming), TagError> {
         let listing_started = Instant::now();
         let dir = mod_dir(&self.settings.root, &self.local.id);
         let mut remote = self.list(&dir)?;
@@ -118,7 +118,7 @@ impl Verifier<'_> {
     /// One batch fetches the remote keys and, when the deep check runs, every
     /// remote PBO that has a local match. Both reads need only the listing,
     /// so they share one child.
-    fn fetch_keys_and_deep(&self, dir: &str, remote: &RemotePack) -> Result<Fetched, UksftaError> {
+    fn fetch_keys_and_deep(&self, dir: &str, remote: &RemotePack) -> Result<Fetched, TagError> {
         let mut warnings = Vec::new();
         let mut names: Vec<&str> = remote.keys().map(|entry| basename(&entry.rel)).collect();
         names.sort_unstable();
@@ -131,7 +131,7 @@ impl Verifier<'_> {
         }
 
         let out_dir = self.scratch.join("remote-keys");
-        fs::create_dir_all(&out_dir).map_err(UksftaError::Io)?;
+        fs::create_dir_all(&out_dir).map_err(TagError::Io)?;
         let mut lines = Vec::new();
         let mut keys = Vec::new();
         for name in names {
@@ -192,7 +192,7 @@ impl Verifier<'_> {
     }
 
     /// List the pack root, then every directory below it in bounded batches.
-    fn list(&self, dir: &str) -> Result<RemotePack, UksftaError> {
+    fn list(&self, dir: &str) -> Result<RemotePack, TagError> {
         let mut lines = vec![
             format!("cd {}", quote(&self.settings.root)?),
             format!("-cd {}", quote(dir)?),
@@ -244,12 +244,12 @@ impl Verifier<'_> {
         rel: &str,
         queue: &mut VecDeque<String>,
         seen: &mut HashSet<String>,
-    ) -> Result<(), UksftaError> {
+    ) -> Result<(), TagError> {
         if rel.split('/').count() > MAX_DEPTH || seen.contains(rel) {
             return Ok(());
         }
         if seen.len() >= MAX_DIRS {
-            return Err(UksftaError::Input(format!(
+            return Err(TagError::Input(format!(
                 "the pack folder has more than {MAX_DIRS} directories"
             )));
         }
@@ -266,7 +266,7 @@ impl Verifier<'_> {
         pack: &mut RemotePack,
         queue: &mut VecDeque<String>,
         seen: &mut HashSet<String>,
-    ) -> Result<(), UksftaError> {
+    ) -> Result<(), TagError> {
         for item in &block.entries {
             let rel = if prefix.is_empty() {
                 item.name.clone()
@@ -276,7 +276,7 @@ impl Verifier<'_> {
             if item.is_symlink {
                 pack.symlinks.push(rel.clone());
                 if item.name == "addons" || item.name == "keys" || self.local.dirs.contains(&rel) {
-                    return Err(UksftaError::Input(format!(
+                    return Err(TagError::Input(format!(
                         "{} is a symlink; refusing to follow it",
                         join_remote(dir, &rel)
                     )));
@@ -302,7 +302,7 @@ impl Verifier<'_> {
     /// One batch fetches `meta.cpp` and `mod.cpp` beside the root listing.
     /// `-get` keeps a missing file from aborting the phase, so the fetch does
     /// not wait for the listing to say whether the file is there.
-    fn meta_lines(&self, dir: &str) -> Result<Vec<String>, UksftaError> {
+    fn meta_lines(&self, dir: &str) -> Result<Vec<String>, TagError> {
         let meta_path = self.scratch.join("remote-meta.cpp");
         let mod_path = self.scratch.join("remote-mod.cpp");
         let _ = fs::remove_file(&meta_path);
@@ -342,7 +342,7 @@ impl Verifier<'_> {
         &self,
         dir: &str,
         remote: &RemotePack,
-    ) -> Result<HashMap<String, bool>, UksftaError> {
+    ) -> Result<HashMap<String, bool>, TagError> {
         let remote_by_name: HashMap<String, &RemoteEntry> = remote
             .files
             .iter()
@@ -388,12 +388,9 @@ impl Verifier<'_> {
     /// The fallback for a setup the native session cannot reach, such as one
     /// that authenticates with a password prompt: download each remote PBO to
     /// scratch, hash it, then unlink it.
-    fn deep_hashes_scratch(
-        &self,
-        targets: &[DeepTarget],
-    ) -> Result<Vec<Option<String>>, UksftaError> {
+    fn deep_hashes_scratch(&self, targets: &[DeepTarget]) -> Result<Vec<Option<String>>, TagError> {
         let out_dir = self.scratch.join("deep");
-        fs::create_dir_all(&out_dir).map_err(UksftaError::Io)?;
+        fs::create_dir_all(&out_dir).map_err(TagError::Io)?;
 
         let mut lines = Vec::new();
         let mut copies = Vec::new();

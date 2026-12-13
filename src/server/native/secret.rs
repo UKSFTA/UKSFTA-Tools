@@ -2,7 +2,7 @@
 
 use std::io::BufRead;
 
-use crate::error::UksftaError;
+use crate::error::TagError;
 
 /// A password read from the controlling terminal.
 ///
@@ -32,10 +32,10 @@ impl Drop for Secret {
 ///
 /// # Errors
 /// Returns `Input` when the terminal cannot be read or the entry is empty.
-pub fn read_password(reader: &mut impl BufRead) -> Result<Secret, UksftaError> {
+pub fn read_password(reader: &mut impl BufRead) -> Result<Secret, TagError> {
     let mut line = String::new();
     reader.read_line(&mut line).map_err(|error| {
-        UksftaError::Input(format!(
+        TagError::Input(format!(
             "cannot read the terminal; use --identity or ssh-agent: {error}"
         ))
     })?;
@@ -46,7 +46,7 @@ pub fn read_password(reader: &mut impl BufRead) -> Result<Secret, UksftaError> {
         }
     }
     if line.is_empty() {
-        return Err(UksftaError::Input("no password entered".to_string()));
+        return Err(TagError::Input("no password entered".to_string()));
     }
     Ok(Secret(line))
 }
@@ -55,10 +55,10 @@ pub fn read_password(reader: &mut impl BufRead) -> Result<Secret, UksftaError> {
 ///
 /// # Errors
 /// Returns `Input` when the terminal cannot be read or the entry is empty.
-pub fn prompt(host: &str, user: &str) -> Result<Secret, UksftaError> {
+pub fn prompt(host: &str, user: &str) -> Result<Secret, TagError> {
     let text =
         rpassword::prompt_password(format!("Password for {user}@{host}: ")).map_err(|error| {
-            UksftaError::Input(format!(
+            TagError::Input(format!(
                 "cannot read the terminal; use --identity or ssh-agent: {error}"
             ))
         })?;
@@ -70,7 +70,7 @@ pub fn prompt(host: &str, user: &str) -> Result<Secret, UksftaError> {
 mod tests {
     use super::*;
 
-    fn read(input: &str) -> Result<Secret, UksftaError> {
+    fn read(input: &str) -> Result<Secret, TagError> {
         let mut reader = std::io::Cursor::new(input.as_bytes().to_vec());
         read_password(&mut reader)
     }

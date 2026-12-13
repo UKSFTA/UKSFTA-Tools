@@ -1,14 +1,14 @@
 use std::path::Path;
 
-use crate::error::UksftaError;
+use crate::error::TagError;
 use crate::lock::load_lock;
 use crate::steam::load_workshop_items;
 
 /// Compare locked timestamps against the Workshop cache.
-pub fn check_updates() -> Result<(), UksftaError> {
+pub fn check_updates() -> Result<(), TagError> {
     let lock_path = Path::new("mods.lock");
     if !lock_path.exists() {
-        return Err(UksftaError::Input(
+        return Err(TagError::Input(
             "No mods.lock found. Run sync first.".to_string(),
         ));
     }
@@ -19,7 +19,7 @@ pub fn check_updates() -> Result<(), UksftaError> {
     let workshop_items = load_workshop_items();
 
     if workshop_items.is_empty() {
-        return Err(UksftaError::Input("Workshop cache not found".to_string()));
+        return Err(TagError::Input("Workshop cache not found".to_string()));
     }
 
     println!("Update Check:");
@@ -42,7 +42,7 @@ pub fn check_updates() -> Result<(), UksftaError> {
         println!("  All mods up to date");
     } else {
         println!("\n{} mods have updates available", updatable);
-        println!("Run 'uksfta sync' to apply updates");
+        println!("Run 'tag sync' to apply updates");
     }
     Ok(())
 }

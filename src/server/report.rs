@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use super::parse;
 use super::plan::{inside, Action, Finding, Plan};
 use super::sftp::quote;
-use crate::error::UksftaError;
+use crate::error::TagError;
 use crate::util::human_size;
 
 pub fn print_report(plan: &Plan, out: &mut dyn Write) {
@@ -157,14 +157,14 @@ fn sort_ascending(units: &mut [UploadUnit]) {
 /// # Errors
 /// Returns `Input` when a remote path cannot be quoted or escapes the
 /// pack folder.
-pub fn upload_dirs(plan: &Plan) -> Result<Vec<String>, UksftaError> {
+pub fn upload_dirs(plan: &Plan) -> Result<Vec<String>, TagError> {
     let prefix = format!("{}/", plan.remote_dir);
     let mut rels: Vec<String> = Vec::new();
     let mut any = false;
     for unit in upload_units(plan) {
         any = true;
         let rel = unit.remote.strip_prefix(&prefix).ok_or_else(|| {
-            UksftaError::Input(format!(
+            TagError::Input(format!(
                 "upload target outside the pack folder: {}",
                 unit.remote
             ))
@@ -209,7 +209,7 @@ pub fn upload_dirs(plan: &Plan) -> Result<Vec<String>, UksftaError> {
 ///
 /// # Errors
 /// Returns `Input` when a path cannot be quoted.
-pub fn put_line(unit: &UploadUnit) -> Result<String, UksftaError> {
+pub fn put_line(unit: &UploadUnit) -> Result<String, TagError> {
     Ok(format!(
         "put -p {} {}",
         quote(&unit.local.display().to_string())?,
@@ -219,7 +219,7 @@ pub fn put_line(unit: &UploadUnit) -> Result<String, UksftaError> {
 
 /// The commands one worker sends: a `put` per unit, each followed by a
 /// completion marker when the caller tracks progress.
-pub fn worker_lines(units: &[UploadUnit], markers: bool) -> Result<Vec<String>, UksftaError> {
+pub fn worker_lines(units: &[UploadUnit], markers: bool) -> Result<Vec<String>, TagError> {
     let mut lines = Vec::with_capacity(units.len() * 2);
     for unit in units {
         lines.push(put_line(unit)?);
@@ -274,7 +274,7 @@ fn smallest_total(totals: &[u64]) -> usize {
 ///
 /// # Errors
 /// Returns `Input` when a path cannot be quoted.
-pub fn upload_batch(plan: &Plan, skip: &HashSet<String>) -> Result<Vec<String>, UksftaError> {
+pub fn upload_batch(plan: &Plan, skip: &HashSet<String>) -> Result<Vec<String>, TagError> {
     let mut batch = upload_dirs(plan)?;
     for unit in remaining_units(plan, skip) {
         batch.push(put_line(&unit)?);

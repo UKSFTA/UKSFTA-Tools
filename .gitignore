@@ -15,7 +15,7 @@
 *.rpt
 *.bidry
 
-# Runtime (uksft mods)
+# Runtime (tag mods)
 mods.lock
 mod_sources.txt
 
@@ -41,4 +41,4 @@ __pycache__/
 keys/
 
 # Local identity cache (never pushed)
-.uksfta/
+.tag/

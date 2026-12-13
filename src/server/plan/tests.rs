@@ -6,10 +6,10 @@ use super::model::{is_bikey, is_bisign, is_pbo, Status};
 use super::*;
 
 const ID: &str = "3662499431";
-const NAME: &str = "UKSF Taskforce Alpha Maps";
-const PBO: &str = "uksfta_main.pbo";
-const SIG: &str = "uksfta_main.pbo.key.bisign";
-const KEY: &str = "uksfta.bikey";
+const NAME: &str = "TAG UK Maps";
+const PBO: &str = "tag_main.pbo";
+const SIG: &str = "tag_main.pbo.key.bisign";
+const KEY: &str = "tag.bikey";
 const DIR: &str = "/srv/arma/@3662499431";
 
 fn local_file(rel: &str, size: u64) -> LocalEntry {
@@ -158,7 +158,7 @@ fn a_missing_pbo_is_reported_and_uploaded_with_its_signature() {
 #[test]
 fn a_case_only_difference_is_the_same_file() {
     let mut fixture = Fixture::new();
-    fixture.remote.files[0].rel = "addons/UKSFTA_MAIN.PBO".to_string();
+    fixture.remote.files[0].rel = "addons/TAG_MAIN.PBO".to_string();
 
     let plan = fixture.plan();
     assert_eq!(plan.status(), Status::Ok);
@@ -173,11 +173,11 @@ fn case_only_differences_aggregate_into_one_warning() {
     fixture
         .local
         .files
-        .push(local_file("addons/uksfta_extra.pbo", 5));
+        .push(local_file("addons/tag_extra.pbo", 5));
     fixture
         .remote
         .files
-        .push(remote_file("addons/UKSFTA_EXTRA.PBO", 5));
+        .push(remote_file("addons/TAG_EXTRA.PBO", 5));
 
     let plan = fixture.plan();
     assert!(plan.findings.is_empty());
@@ -188,14 +188,14 @@ fn case_only_differences_aggregate_into_one_warning() {
 #[test]
 fn a_case_only_difference_uploads_to_the_server_name() {
     let mut fixture = Fixture::new();
-    fixture.remote.files[0].rel = "addons/UKSFTA_MAIN.PBO".to_string();
+    fixture.remote.files[0].rel = "addons/TAG_MAIN.PBO".to_string();
     fixture.remote.files[0].size = 90;
 
     let plan = fixture.plan();
     let targets = remote_targets(&plan);
     assert_eq!(
         targets[0],
-        format!("{DIR}/addons/UKSFTA_MAIN.PBO"),
+        format!("{DIR}/addons/TAG_MAIN.PBO"),
         "the existing server name is used"
     );
     assert!(
@@ -443,14 +443,14 @@ fn targets_contain(plan: &Plan, name: &str) -> bool {
 #[test]
 fn signature_owner_finds_the_pbo_name() {
     assert_eq!(signature_owner(SIG), Some(PBO));
-    assert_eq!(signature_owner("uksfta_main.pbo"), None);
+    assert_eq!(signature_owner("tag_main.pbo"), None);
     assert_eq!(signature_owner("other.bisign"), None);
 }
 
 #[test]
 fn signatures_pair_ignoring_case() {
-    assert!(is_signature_of("UKSFTA_MAIN.PBO.KEY.BISIGN", PBO));
-    assert!(is_signature_of(SIG, "UKSFTA_MAIN.PBO"));
+    assert!(is_signature_of("TAG_MAIN.PBO.KEY.BISIGN", PBO));
+    assert!(is_signature_of(SIG, "TAG_MAIN.PBO"));
     assert!(!is_signature_of(SIG, "other.pbo"));
 }
 
@@ -535,11 +535,11 @@ fn signature_authorities_still_match_the_shipped_keys() {
     let mut fixture = Fixture::new();
     fixture
         .signature_authorities
-        .insert(SIG.to_string(), "uksfta_1.0.1".to_string());
-    fixture.key_authorities.insert("uksfta_1.0.1".to_string());
+        .insert(SIG.to_string(), "tag_1.0.1".to_string());
+    fixture.key_authorities.insert("tag_1.0.1".to_string());
     fixture
         .remote_key_authorities
-        .insert("uksfta_1.0.1".to_string());
+        .insert("tag_1.0.1".to_string());
 
     let plan = fixture.plan();
     assert_eq!(plan.status(), Status::Ok);

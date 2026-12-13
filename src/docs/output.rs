@@ -7,7 +7,7 @@ use std::path::Path;
 use super::changelog::Changes;
 use super::DocsOptions;
 use crate::atomic::write_atomic_with_backup;
-use crate::error::UksftaError;
+use crate::error::TagError;
 
 /// Report a target that cannot be updated. `--check` treats it as stale; a
 /// normal run leaves the file alone unless the caller can retry.
@@ -57,7 +57,7 @@ pub(super) fn write_target(
     content: &str,
     options: &DocsOptions<'_>,
     stale: &mut Vec<String>,
-) -> Result<bool, UksftaError> {
+) -> Result<bool, TagError> {
     let existing = read_existing(path)?;
     let changed = existing.as_deref() != Some(content);
 
@@ -86,11 +86,11 @@ pub(super) fn write_target(
 
 /// Read a target file. A missing file is `None`; any other read failure is
 /// an error, so a permission problem is not mistaken for a new file.
-pub(super) fn read_existing(path: &Path) -> Result<Option<String>, UksftaError> {
+pub(super) fn read_existing(path: &Path) -> Result<Option<String>, TagError> {
     match fs::read_to_string(path) {
         Ok(text) => Ok(Some(text)),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(UksftaError::Io(e)),
+        Err(e) => Err(TagError::Io(e)),
     }
 }
 

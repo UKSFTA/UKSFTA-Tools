@@ -299,7 +299,7 @@ mod tests {
 
     #[test]
     fn identity_drops_required_addons_from_phrases() {
-        let dir = std::env::temp_dir().join("uksfta-identity-wave-b-required-addons");
+        let dir = std::env::temp_dir().join("tag-identity-wave-b-required-addons");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("ade_core.pbo");
         let mut file = std::fs::File::create(&path).unwrap();

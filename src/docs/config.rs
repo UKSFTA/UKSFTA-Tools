@@ -8,7 +8,7 @@ use std::path::{Component, Path, PathBuf};
 
 use serde::Deserialize;
 
-use crate::error::UksftaError;
+use crate::error::TagError;
 
 #[derive(Debug, Deserialize)]
 struct RawProject {
@@ -72,9 +72,9 @@ fn non_empty(value: Option<String>) -> Option<String> {
 
 /// Parse a project file. A syntax error is a hard error: a project whose
 /// file cannot be read is not silently skipped.
-pub fn parse_project(text: &str) -> Result<ProjectConfig, UksftaError> {
+pub fn parse_project(text: &str) -> Result<ProjectConfig, TagError> {
     let raw: RawProject = toml::from_str(text)
-        .map_err(|e| UksftaError::Parse(format!("invalid HEMTT project file: {e}")))?;
+        .map_err(|e| TagError::Parse(format!("invalid HEMTT project file: {e}")))?;
     let git_hash = raw.version.as_ref().and_then(|version| version.git_hash);
     Ok(ProjectConfig {
         name: non_empty(raw.name),
@@ -91,23 +91,23 @@ pub fn parse_project(text: &str) -> Result<ProjectConfig, UksftaError> {
 }
 
 /// Read `.hemtt/project.toml` below `root`.
-pub fn load_project(root: &Path) -> Result<ProjectConfig, UksftaError> {
+pub fn load_project(root: &Path) -> Result<ProjectConfig, TagError> {
     let path = root.join(".hemtt").join("project.toml");
     let text = fs::read_to_string(&path)
-        .map_err(|e| UksftaError::Input(format!("cannot read {}: {e}", path.display())))?;
+        .map_err(|e| TagError::Input(format!("cannot read {}: {e}", path.display())))?;
     parse_project(&text)
 }
 
 /// Resolve a publish file path against the project root. An absolute path
 /// or a parent traversal is rejected, so a config cannot write outside the
 /// project.
-pub fn resolve_path(root: &Path, relative: &str) -> Result<PathBuf, UksftaError> {
+pub fn resolve_path(root: &Path, relative: &str) -> Result<PathBuf, TagError> {
     let path = Path::new(relative);
     if path
         .components()
         .any(|part| matches!(part, Component::Prefix(_) | Component::RootDir))
     {
-        return Err(UksftaError::Parse(format!(
+        return Err(TagError::Parse(format!(
             "publish path must be relative: {relative}"
         )));
     }
@@ -115,7 +115,7 @@ pub fn resolve_path(root: &Path, relative: &str) -> Result<PathBuf, UksftaError>
         .components()
         .any(|part| matches!(part, Component::ParentDir))
     {
-        return Err(UksftaError::Parse(format!(
+        return Err(TagError::Parse(format!(
             "publish path must stay inside the project: {relative}"
         )));
     }
@@ -182,7 +182,7 @@ changelog = "CHANGELOG.md"
     fn invalid_toml_is_an_error() {
         assert!(matches!(
             parse_project("name = [unterminated"),
-            Err(UksftaError::Parse(_))
+            Err(TagError::Parse(_))
         ));
     }
 

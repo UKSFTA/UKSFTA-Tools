@@ -7,7 +7,7 @@
 //! does not read the file again.
 //!
 //! The published file is never a partial file: the bytes go to
-//! `<name>.uksfta-part`, the length is checked, and a rename puts the file
+//! `<name>.tag-part`, the length is checked, and a rename puts the file
 //! under its final name. A failure leaves the temp file behind, and the next
 //! run truncates it or removes it as an orphan.
 
@@ -24,7 +24,7 @@ use tokio::task::JoinSet;
 
 use super::secret::Secret;
 use super::{connect, publish, remote_dir, writer, NATIVE_BUFFER};
-use crate::error::UksftaError;
+use crate::error::TagError;
 use crate::server::config::Settings;
 use crate::server::limit::RateLimiter;
 use crate::server::progress::UploadProgress;
@@ -93,13 +93,13 @@ pub fn run_batch(
     jobs: u8,
     password: Option<Arc<Secret>>,
     view: Option<Arc<UploadProgress>>,
-) -> Result<Outcome, UksftaError> {
+) -> Result<Outcome, TagError> {
     let threads = usize::from(jobs.clamp(1, MAX_THREADS));
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(threads)
         .enable_all()
         .build()
-        .map_err(UksftaError::Io)?;
+        .map_err(TagError::Io)?;
     Ok(runtime.block_on(async move {
         let run_id = writer::run_id();
         let limiter = settings.transfer.limit.map(RateLimiter::new).map(Arc::new);
@@ -238,7 +238,7 @@ pub async fn send_file(
     params: Params,
     limiter: Option<Arc<RateLimiter>>,
     progress: &mut (dyn FnMut(u64) + Send),
-) -> Result<Sent, UksftaError> {
+) -> Result<Sent, TagError> {
     let directory = remote_dir(&unit.remote);
     ensure_dir(sftp, directory).await?;
 
@@ -249,7 +249,7 @@ pub async fn send_file(
     let size = std::fs::metadata(&unit.local)
         .map(|meta| meta.len())
         .map_err(|error| {
-            UksftaError::Input(format!("cannot read {}: {error}", unit.local.display()))
+            TagError::Input(format!("cannot read {}: {error}", unit.local.display()))
         })?;
     if params.preallocate && size > 0 {
         match writer::preallocate(sftp, &temp, size).await? {
@@ -284,7 +284,7 @@ pub async fn send_file(
 }
 
 /// One write in flight. It owns its bytes and its handle clone.
-type PieceFuture = Pin<Box<dyn std::future::Future<Output = Result<u64, UksftaError>> + Send>>;
+type PieceFuture = Pin<Box<dyn std::future::Future<Output = Result<u64, TagError>> + Send>>;
 /// Where a read piece goes.
 trait PieceSink {
     fn piece(&mut self, offset: u64, data: Arc<Vec<u8>>) -> PieceFuture;
@@ -304,7 +304,7 @@ impl PieceSink for ConnectionSink<'_> {
         Box::pin(async move {
             file.seek(SeekFrom::Start(offset))
                 .await
-                .map_err(UksftaError::Io)?;
+                .map_err(TagError::Io)?;
             if let Some(limiter) = limiter {
                 limiter.wait(data.len() as u64).await;
             }
@@ -315,9 +315,7 @@ impl PieceSink for ConnectionSink<'_> {
                     .await
                     .map_err(writer::sftp_error)?;
                 if count == 0 {
-                    return Err(UksftaError::Input(
-                        "the server accepted no bytes".to_string(),
-                    ));
+                    return Err(TagError::Input("the server accepted no bytes".to_string()));
                 }
                 written += count;
             }
@@ -348,17 +346,17 @@ impl Hasher {
         Self { sender, handle }
     }
 
-    fn update(&self, data: &Arc<Vec<u8>>) -> Result<(), UksftaError> {
+    fn update(&self, data: &Arc<Vec<u8>>) -> Result<(), TagError> {
         self.sender
             .send(Arc::clone(data))
-            .map_err(|_| UksftaError::Input("the whole-file hash thread stopped".to_string()))
+            .map_err(|_| TagError::Input("the whole-file hash thread stopped".to_string()))
     }
 
-    fn finish(self) -> Result<String, UksftaError> {
+    fn finish(self) -> Result<String, TagError> {
         drop(self.sender);
         self.handle
             .join()
-            .map_err(|_| UksftaError::Input("the whole-file hash thread panicked".to_string()))
+            .map_err(|_| TagError::Input("the whole-file hash thread panicked".to_string()))
     }
 }
 
@@ -372,15 +370,15 @@ async fn send_pieces<S: PieceSink>(
     window: usize,
     sink: &mut S,
     progress: &mut (dyn FnMut(u64) + Send),
-) -> Result<Sent, UksftaError> {
+) -> Result<Sent, TagError> {
     let started = Instant::now();
     let mut file = tokio::fs::File::open(path)
         .await
-        .map_err(|error| UksftaError::Input(format!("cannot read {}: {error}", path.display())))?;
+        .map_err(|error| TagError::Input(format!("cannot read {}: {error}", path.display())))?;
     let hasher = Hasher::start();
     let mut offset = 0u64;
     let window = window.max(1);
-    let mut in_flight: JoinSet<Result<u64, UksftaError>> = JoinSet::new();
+    let mut in_flight: JoinSet<Result<u64, TagError>> = JoinSet::new();
     loop {
         let Some(data) = read_piece(&mut file, path, packet).await? else {
             break;
@@ -405,13 +403,13 @@ async fn send_pieces<S: PieceSink>(
 }
 
 /// Wait for one piece write to finish and return its bytes.
-async fn join_piece(in_flight: &mut JoinSet<Result<u64, UksftaError>>) -> Result<u64, UksftaError> {
+async fn join_piece(in_flight: &mut JoinSet<Result<u64, TagError>>) -> Result<u64, TagError> {
     match in_flight.join_next().await {
         Some(Ok(result)) => result,
-        Some(Err(error)) => Err(UksftaError::Input(format!(
+        Some(Err(error)) => Err(TagError::Input(format!(
             "a whole-file write stopped: {error}"
         ))),
-        None => Err(UksftaError::Input(
+        None => Err(TagError::Input(
             "the whole-file window is empty".to_string(),
         )),
     }
@@ -422,13 +420,14 @@ async fn read_piece(
     file: &mut tokio::fs::File,
     path: &Path,
     packet: u32,
-) -> Result<Option<Vec<u8>>, UksftaError> {
+) -> Result<Option<Vec<u8>>, TagError> {
     let mut data = vec![0u8; usize::try_from(packet.max(1)).unwrap_or(4096)];
     let mut filled = 0usize;
     while filled < data.len() {
-        let read = file.read(&mut data[filled..]).await.map_err(|error| {
-            UksftaError::Input(format!("cannot read {}: {error}", path.display()))
-        })?;
+        let read = file
+            .read(&mut data[filled..])
+            .await
+            .map_err(|error| TagError::Input(format!("cannot read {}: {error}", path.display())))?;
         if read == 0 {
             break;
         }
@@ -444,7 +443,7 @@ async fn read_piece(
 /// Create `path` and its parents on the server when they are absent. A
 /// second worker may create the same directory between the check and the
 /// create, so the create result is checked against the directory itself.
-async fn ensure_dir(sftp: &Sftp, path: &str) -> Result<(), UksftaError> {
+async fn ensure_dir(sftp: &Sftp, path: &str) -> Result<(), TagError> {
     if path.is_empty() || path == "." {
         return Ok(());
     }
@@ -461,7 +460,7 @@ async fn ensure_dir(sftp: &Sftp, path: &str) -> Result<(), UksftaError> {
         }
         if let Err(error) = fs.create_dir(&prefix).await {
             if fs.metadata(&prefix).await.is_err() {
-                return Err(UksftaError::Input(format!(
+                return Err(TagError::Input(format!(
                     "cannot create the remote directory {prefix}: {error}"
                 )));
             }

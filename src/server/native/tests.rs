@@ -1,5 +1,5 @@
 //! Live tests against the Docker OpenSSH fixture in `tools/sftp-test-server`.
-//! They are `#[ignore]` and also need `UKSFTA_SFTP_LIVE=1`.
+//! They are `#[ignore]` and also need `TAG_SFTP_LIVE=1`.
 
 use std::path::{Path, PathBuf};
 
@@ -27,33 +27,33 @@ async fn live_lock_async() -> tokio::sync::MutexGuard<'static, ()> {
 }
 
 fn live() -> bool {
-    if std::env::var("UKSFTA_SFTP_LIVE").ok().as_deref() != Some("1") {
-        eprintln!("skipped: set UKSFTA_SFTP_LIVE=1 and start the fixture");
+    if std::env::var("TAG_SFTP_LIVE").ok().as_deref() != Some("1") {
+        eprintln!("skipped: set TAG_SFTP_LIVE=1 and start the fixture");
         return false;
     }
     true
 }
 
 fn host() -> String {
-    std::env::var("UKSFTA_SFTP_HOST").unwrap_or_else(|_| "127.0.0.1".to_string())
+    std::env::var("TAG_SFTP_HOST").unwrap_or_else(|_| "127.0.0.1".to_string())
 }
 
 fn port() -> u16 {
-    std::env::var("UKSFTA_SFTP_PORT")
+    std::env::var("TAG_SFTP_PORT")
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(2222)
 }
 
 fn client_key() -> PathBuf {
-    std::env::var("UKSFTA_SFTP_KEY").map_or_else(
+    std::env::var("TAG_SFTP_KEY").map_or_else(
         |_| PathBuf::from("tools/sftp-test-server/keys/id_ed25519"),
         PathBuf::from,
     )
 }
 
 fn host_key() -> String {
-    let path = std::env::var("UKSFTA_SFTP_HOST_KEY").map_or_else(
+    let path = std::env::var("TAG_SFTP_HOST_KEY").map_or_else(
         |_| PathBuf::from("tools/sftp-test-server/keys/id_ed25519_host.pub"),
         PathBuf::from,
     );
@@ -65,7 +65,7 @@ fn host_key() -> String {
 
 fn settings(known_hosts: PathBuf, identity: Option<PathBuf>, port: u16) -> Settings {
     Settings {
-        destination: format!("uksfta@{}", host()),
+        destination: format!("tag@{}", host()),
         port,
         root: "/".to_string(),
         identity,
@@ -90,7 +90,7 @@ fn pin(port: u16) -> (tempfile::TempDir, PathBuf) {
 }
 
 #[tokio::test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 async fn a_key_file_connects_and_lists_the_root() {
     if !live() {
         return;
@@ -109,7 +109,7 @@ async fn a_key_file_connects_and_lists_the_root() {
 }
 
 #[tokio::test]
-#[ignore = "needs the Docker fixture, an agent and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture, an agent and TAG_SFTP_LIVE=1"]
 async fn an_agent_identity_connects_when_one_is_available() {
     if !live() {
         return;
@@ -127,7 +127,7 @@ async fn an_agent_identity_connects_when_one_is_available() {
 }
 
 #[tokio::test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 async fn an_unknown_host_is_refused() {
     if !live() {
         return;
@@ -143,7 +143,7 @@ async fn an_unknown_host_is_refused() {
 }
 
 #[tokio::test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 async fn a_changed_host_key_is_refused() {
     if !live() {
         return;
@@ -159,7 +159,7 @@ async fn a_changed_host_key_is_refused() {
 }
 
 #[tokio::test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 async fn a_hashed_host_entry_is_accepted() {
     if !live() {
         return;
@@ -174,7 +174,7 @@ async fn a_hashed_host_entry_is_accepted() {
 }
 
 #[tokio::test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 async fn a_revoked_entry_is_refused() {
     if !live() {
         return;
@@ -193,7 +193,7 @@ async fn a_revoked_entry_is_refused() {
 }
 
 #[tokio::test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 async fn a_certificate_authority_line_is_refused() {
     if !live() {
         return;
@@ -212,7 +212,7 @@ async fn a_certificate_authority_line_is_refused() {
 }
 
 #[tokio::test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 async fn a_non_default_port_entry_is_accepted() {
     if !live() {
         return;
@@ -227,7 +227,7 @@ async fn a_non_default_port_entry_is_accepted() {
 }
 
 #[tokio::test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 async fn no_identity_names_the_two_supported_methods() {
     if !live() {
         return;
@@ -244,7 +244,7 @@ async fn no_identity_names_the_two_supported_methods() {
     }
 }
 
-fn error_text(result: Result<connect::NativeSession, crate::error::UksftaError>) -> String {
+fn error_text(result: Result<connect::NativeSession, crate::error::TagError>) -> String {
     match result {
         Ok(_) => panic!("the connection must fail"),
         Err(error) => error.to_string(),
@@ -259,7 +259,7 @@ fn remote_dir(tag: &str) -> String {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|elapsed| elapsed.as_nanos())
         .unwrap_or_default();
-    format!("/home/uksfta/upload/{tag}-{}-{nanos}", std::process::id())
+    format!("/home/tag/upload/{tag}-{}-{nanos}", std::process::id())
 }
 
 /// A segmented settings value that is on, with a small minimum.
@@ -312,7 +312,7 @@ fn units(local: &Path, remote: &str, size: u64) -> UploadUnit {
 }
 
 #[tokio::test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 async fn the_temp_file_starts_empty_and_two_handles_share_it() {
     if !live() {
         return;
@@ -323,7 +323,7 @@ async fn the_temp_file_starts_empty_and_two_handles_share_it() {
     let session = session(&settings).await;
     let sftp = &session.sftp;
     let base = remote_dir("temp");
-    let temp = format!("{base}/a.pbo.uksfta-part");
+    let temp = format!("{base}/a.pbo.tag-part");
     make_dir(sftp, &base).await;
 
     super::writer::create_temp(sftp, &temp)
@@ -355,7 +355,7 @@ async fn the_temp_file_starts_empty_and_two_handles_share_it() {
 }
 
 #[tokio::test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 async fn four_connections_write_a_sixteen_mebibyte_file() {
     if !live() {
         return;
@@ -368,7 +368,7 @@ async fn four_connections_write_a_sixteen_mebibyte_file() {
     let plan = super::segment::SegmentPlan::new(SIZE, 4, Some(4 * 1024 * 1024)).expect("plan");
     assert_eq!(plan.chunks.len(), 4);
     let base = remote_dir("write");
-    let remote = format!("{base}/sixteen.bin.uksfta-part");
+    let remote = format!("{base}/sixteen.bin.tag-part");
     let coordinator = session(&settings).await;
     make_dir(&coordinator.sftp, &base).await;
     super::writer::create_temp(&coordinator.sftp, &remote)
@@ -398,8 +398,8 @@ async fn four_connections_write_a_sixteen_mebibyte_file() {
             }
             file.close()
                 .await
-                .map_err(|error| crate::error::UksftaError::Input(format!("sftp: {error}")))?;
-            Ok::<(), crate::error::UksftaError>(())
+                .map_err(|error| crate::error::TagError::Input(format!("sftp: {error}")))?;
+            Ok::<(), crate::error::TagError>(())
         });
     }
     while let Some(joined) = tasks.join_next().await {
@@ -420,7 +420,7 @@ async fn four_connections_write_a_sixteen_mebibyte_file() {
 }
 
 #[tokio::test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 async fn a_short_local_file_is_refused_by_name() {
     if !live() {
         return;
@@ -430,7 +430,7 @@ async fn a_short_local_file_is_refused_by_name() {
     let local = local_file(&dir, "short.bin", 4095);
     let settings = segmented_settings(pinned, 1, Some(4096));
     let base = remote_dir("short");
-    let remote = format!("{base}/short.bin.uksfta-part");
+    let remote = format!("{base}/short.bin.tag-part");
     let session = session(&settings).await;
     make_dir(&session.sftp, &base).await;
     super::writer::create_temp(&session.sftp, &remote)
@@ -462,7 +462,7 @@ async fn a_short_local_file_is_refused_by_name() {
 }
 
 #[tokio::test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 async fn a_missing_range_makes_finish_refuse_and_publish_never_run() {
     if !live() {
         return;
@@ -473,7 +473,7 @@ async fn a_missing_range_makes_finish_refuse_and_publish_never_run() {
     let local = local_file(&dir, "gap.bin", SIZE);
     let settings = segmented_settings(pinned, 1, None);
     let base = remote_dir("gap");
-    let temp = format!("{base}/gap.bin.uksfta-part");
+    let temp = format!("{base}/gap.bin.tag-part");
     let final_path = format!("{base}/gap.bin");
     let session = session(&settings).await;
     make_dir(&session.sftp, &base).await;
@@ -513,7 +513,7 @@ async fn a_missing_range_makes_finish_refuse_and_publish_never_run() {
 }
 
 #[tokio::test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 async fn a_wrong_length_is_refused_by_the_hash() {
     if !live() {
         return;
@@ -548,7 +548,7 @@ async fn a_wrong_length_is_refused_by_the_hash() {
 }
 
 #[tokio::test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 async fn publish_renames_the_temp_and_sets_the_time() {
     if !live() {
         return;
@@ -557,7 +557,7 @@ async fn publish_renames_the_temp_and_sets_the_time() {
     let (dir, pinned) = pin(port());
     let settings = segmented_settings(pinned, 1, None);
     let base = remote_dir("publish");
-    let temp = format!("{base}/mod.pbo.uksfta-part");
+    let temp = format!("{base}/mod.pbo.tag-part");
     let final_path = format!("{base}/mod.pbo");
     let session = session(&settings).await;
     {
@@ -599,7 +599,7 @@ async fn publish_renames_the_temp_and_sets_the_time() {
 }
 
 #[test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 fn a_full_segmented_run_publishes_and_returns_the_hash() {
     if !live() {
         return;
@@ -639,7 +639,7 @@ fn a_full_segmented_run_publishes_and_returns_the_hash() {
             session
                 .sftp
                 .fs()
-                .metadata(&format!("{final_path}.uksfta-part"))
+                .metadata(&format!("{final_path}.tag-part"))
                 .await
                 .is_err(),
             "the temp name is gone"
@@ -650,7 +650,7 @@ fn a_full_segmented_run_publishes_and_returns_the_hash() {
 }
 
 #[tokio::test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 async fn the_readback_buffer_rate_is_measurable() {
     if !live() {
         return;
@@ -708,7 +708,7 @@ async fn the_readback_buffer_rate_is_measurable() {
 }
 
 #[tokio::test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 async fn preallocation_sets_the_temp_length_before_the_first_write() {
     if !live() {
         return;
@@ -719,7 +719,7 @@ async fn preallocation_sets_the_temp_length_before_the_first_write() {
     let local = local_file(&dir, "pre.pbo", SIZE);
     let settings = segmented_settings(pinned, 2, None);
     let base = remote_dir("prealloc");
-    let temp = format!("{base}/pre.pbo.uksfta-part");
+    let temp = format!("{base}/pre.pbo.tag-part");
     let session = session(&settings).await;
     make_dir(&session.sftp, &base).await;
 
@@ -749,7 +749,7 @@ async fn preallocation_sets_the_temp_length_before_the_first_write() {
 }
 
 #[test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 fn an_adaptive_run_with_eight_connections_publishes_the_same_bytes() {
     if !live() {
         return;
@@ -792,7 +792,7 @@ fn an_adaptive_run_with_eight_connections_publishes_the_same_bytes() {
 }
 
 #[test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 fn a_failed_segmented_run_leaves_no_temp_and_no_final() {
     if !live() {
         return;
@@ -823,7 +823,7 @@ fn a_failed_segmented_run_leaves_no_temp_and_no_final() {
         let session = session(&settings).await;
         let mut fs = session.sftp.fs();
         let kept = fs
-            .metadata(&format!("{final_path}.uksfta-part"))
+            .metadata(&format!("{final_path}.tag-part"))
             .await
             .expect("the temp file is kept for a resume");
         assert!(kept.len().unwrap_or(0) > 0, "some bytes were written");
@@ -876,7 +876,7 @@ fn wait_for_ack(state: &Path, pack_id: &str, remote: &str) -> super::checkpoint:
 
 /// The compose file that holds the fixture the kill targets.
 fn compose_file() -> String {
-    std::env::var("UKSFTA_SFTP_COMPOSE")
+    std::env::var("TAG_SFTP_COMPOSE")
         .unwrap_or_else(|_| "tools/sftp-test-server/docker-compose.yml".to_string())
 }
 
@@ -920,7 +920,7 @@ fn resume_fixture(tag: &str, reconnects: u8) -> ResumeFixture {
     settings.segment.reconnects = reconnects;
     let base = remote_dir(tag);
     let final_path = format!("{base}/resume.pbo");
-    let temp = format!("{final_path}.uksfta-part");
+    let temp = format!("{final_path}.tag-part");
     let unit = units(&local, &final_path, RESUME_SIZE);
     let state = tempfile::TempDir::new().expect("state dir");
     ResumeFixture {
@@ -936,7 +936,7 @@ fn resume_fixture(tag: &str, reconnects: u8) -> ResumeFixture {
 }
 
 #[test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 fn a_killed_session_reconnects_and_publishes() {
     if !live() {
         return;
@@ -1003,7 +1003,7 @@ fn a_killed_session_reconnects_and_publishes() {
 }
 
 #[test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 fn a_killed_session_with_no_reconnect_fails_and_keeps_the_temp() {
     if !live() {
         return;
@@ -1051,7 +1051,7 @@ fn a_killed_session_with_no_reconnect_fails_and_keeps_the_temp() {
 }
 
 #[test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 fn a_resume_continues_from_the_acked_prefix() {
     if !live() {
         return;
@@ -1137,7 +1137,7 @@ fn a_resume_continues_from_the_acked_prefix() {
 }
 
 #[test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 fn a_corrupted_prefix_restarts_from_scratch() {
     if !live() {
         return;
@@ -1224,7 +1224,7 @@ fn a_corrupted_prefix_restarts_from_scratch() {
 }
 
 #[tokio::test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 async fn an_old_orphan_is_removed_and_a_fresh_one_is_kept() {
     if !live() {
         return;
@@ -1238,9 +1238,9 @@ async fn an_old_orphan_is_removed_and_a_fresh_one_is_kept() {
     let base = remote_dir("orphan");
     let session = session(&settings).await;
     make_dir(&session.sftp, &base).await;
-    let old = format!("{base}/x.pbo.uksfta-part-old");
-    let fresh = format!("{base}/y.pbo.uksfta-part-new");
-    let folder = format!("{base}/z.uksfta-part-dir");
+    let old = format!("{base}/x.pbo.tag-part-old");
+    let fresh = format!("{base}/y.pbo.tag-part-new");
+    let folder = format!("{base}/z.tag-part-dir");
     let mut fs = session.sftp.fs();
     fs.write(&old, b"old").await.expect("seed the old temp");
     fs.write(&fresh, b"new").await.expect("seed the fresh temp");
@@ -1272,7 +1272,7 @@ async fn an_old_orphan_is_removed_and_a_fresh_one_is_kept() {
 }
 
 #[tokio::test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 async fn a_shortfall_names_the_free_and_needed_bytes() {
     if !live() {
         return;
@@ -1343,7 +1343,7 @@ fn failed_password_count(service: &str) -> usize {
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
     );
-    text.matches("Failed password for uksfta").count()
+    text.matches("Failed password for tag").count()
 }
 
 fn password_settings(port: u16) -> (Settings, tempfile::TempDir) {
@@ -1357,7 +1357,7 @@ fn secret_from(text: &str) -> super::secret::Secret {
 }
 
 #[tokio::test]
-#[ignore = "needs the Docker password fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker password fixture and TAG_SFTP_LIVE=1"]
 async fn a_prompted_password_authenticates() {
     if !live() {
         return;
@@ -1373,7 +1373,7 @@ async fn a_prompted_password_authenticates() {
 }
 
 #[tokio::test]
-#[ignore = "needs the Docker password fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker password fixture and TAG_SFTP_LIVE=1"]
 async fn a_wrong_password_is_refused_once() {
     if !live() {
         return;
@@ -1400,7 +1400,7 @@ async fn a_wrong_password_is_refused_once() {
 }
 
 #[tokio::test]
-#[ignore = "needs the Docker kbdint fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker kbdint fixture and TAG_SFTP_LIVE=1"]
 async fn a_keyboard_interactive_server_accepts_the_password() {
     if !live() {
         return;
@@ -1426,7 +1426,7 @@ fn whole_settings(pinned: PathBuf) -> Settings {
 async fn whole_send(
     settings: &Settings,
     unit: &UploadUnit,
-) -> Result<super::whole::Sent, crate::error::UksftaError> {
+) -> Result<super::whole::Sent, crate::error::TagError> {
     let session = session(settings).await;
     let limiter = settings
         .transfer
@@ -1459,7 +1459,7 @@ async fn remote_digest(settings: &Settings, remote: &str, size: u64) -> String {
 }
 
 #[tokio::test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 async fn a_whole_file_send_hashes_what_it_writes() {
     if !live() {
         return;
@@ -1516,13 +1516,13 @@ async fn a_whole_file_send_hashes_what_it_writes() {
     let leftovers = session
         .sftp
         .fs()
-        .metadata(&format!("{remote}.uksfta-part"))
+        .metadata(&format!("{remote}.tag-part"))
         .await;
     assert!(leftovers.is_err(), "the temp file was published, not kept");
 }
 
 #[tokio::test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 async fn a_whole_file_send_of_an_empty_file_publishes() {
     if !live() {
         return;
@@ -1592,7 +1592,7 @@ fn killed_whole_send(settings: &Settings, unit: &UploadUnit) {
 }
 
 #[test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 fn a_killed_whole_file_send_leaves_no_short_final_file() {
     if !live() {
         return;
@@ -1635,7 +1635,7 @@ fn a_killed_whole_file_send_leaves_no_short_final_file() {
         .block_on(whole_send(&settings, &unit))
         .expect("the second send");
     assert_eq!(sent.hash, crate::util::file_sha256(&local).expect("digest"));
-    let temp = format!("{remote}.uksfta-part");
+    let temp = format!("{remote}.tag-part");
     let (len, temp_exists) = runtime.block_on(async {
         let session = session(&settings).await;
         let len = session
@@ -1685,7 +1685,7 @@ fn write_aged_temp(settings: &Settings, path: &str) {
 }
 
 #[test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 fn an_orphan_temp_from_a_killed_whole_send_is_removed() {
     if !live() {
         return;
@@ -1701,8 +1701,8 @@ fn an_orphan_temp_from_a_killed_whole_send_is_removed() {
             make_dir(&session.sftp, &base).await;
         });
     }
-    let orphan = format!("{base}/gone.pbo.uksfta-part");
-    let fresh = format!("{base}/live.pbo.uksfta-part");
+    let orphan = format!("{base}/gone.pbo.tag-part");
+    let fresh = format!("{base}/live.pbo.tag-part");
     write_aged_temp(&settings, &orphan);
     write_aged_temp(&settings, &fresh);
     // The fresh temp carries the age of a live run, so only the old one goes.
@@ -1726,7 +1726,7 @@ fn an_orphan_temp_from_a_killed_whole_send_is_removed() {
     assert!(
         removed
             .iter()
-            .any(|path| path.ends_with("gone.pbo.uksfta-part")),
+            .any(|path| path.ends_with("gone.pbo.tag-part")),
         "the orphan from the killed run is removed: {removed:?}"
     );
     runtime.block_on(async {

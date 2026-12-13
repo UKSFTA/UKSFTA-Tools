@@ -38,7 +38,7 @@ use super::progress::{
     clear_bars, connection_active, range_advanced, range_finished, range_retried, range_started,
     SegmentedTrace,
 };
-use crate::error::UksftaError;
+use crate::error::TagError;
 use crate::server::config::Settings;
 use crate::server::limit::RateLimiter;
 use crate::server::report::UploadUnit;
@@ -66,7 +66,7 @@ pub fn run(
     unit: &UploadUnit,
     trace: Option<SegmentedTrace>,
     password: Option<Arc<Secret>>,
-) -> Result<String, UksftaError> {
+) -> Result<String, TagError> {
     run_report(settings, state_root, pack_id, unit, trace, password).map(|report| report.hash)
 }
 
@@ -93,14 +93,14 @@ pub fn run_report(
     unit: &UploadUnit,
     trace: Option<SegmentedTrace>,
     password: Option<Arc<Secret>>,
-) -> Result<RunReport, UksftaError> {
+) -> Result<RunReport, TagError> {
     let connections = settings.segment.connections.max(1);
     let threads = usize::from(connections.min(8)).max(1);
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(threads)
         .enable_all()
         .build()
-        .map_err(UksftaError::Io)?;
+        .map_err(TagError::Io)?;
     runtime.block_on(async { transfer(settings, state_root, pack_id, unit, trace, password).await })
 }
 
@@ -109,11 +109,11 @@ pub fn run_report(
 /// # Errors
 /// Returns `Auth` when the terminal cannot be read or the read fails. The
 /// run never falls back to another credential.
-pub fn prompt_password(settings: &Settings) -> Result<Arc<Secret>, UksftaError> {
+pub fn prompt_password(settings: &Settings) -> Result<Arc<Secret>, TagError> {
     let (user, host) = connect::split_destination(&settings.destination)?;
     match secret::prompt(&host, &user) {
         Ok(secret) => Ok(Arc::new(secret)),
-        Err(UksftaError::Input(message)) => Err(UksftaError::Auth(message)),
+        Err(TagError::Input(message)) => Err(TagError::Auth(message)),
         Err(error) => Err(error),
     }
 }
@@ -135,7 +135,7 @@ async fn transfer(
     unit: &UploadUnit,
     trace: Option<SegmentedTrace>,
     password: Option<Arc<Secret>>,
-) -> Result<RunReport, UksftaError> {
+) -> Result<RunReport, TagError> {
     let plan = SegmentPlan::new(
         unit.size,
         settings.segment.connections,
@@ -220,7 +220,7 @@ struct Job<'a> {
     password: Option<&'a Arc<Secret>>,
 }
 
-async fn finish_job(job: &Job<'_>) -> Result<(String, u8), UksftaError> {
+async fn finish_job(job: &Job<'_>) -> Result<(String, u8), TagError> {
     let size = job.unit.size;
     let peak = if job.from < size {
         send_ranges(job).await?
@@ -239,7 +239,7 @@ async fn finish_job(job: &Job<'_>) -> Result<(String, u8), UksftaError> {
     // The local hash has run beside the send. Join it before the comparison.
     let local = job.identity.finish().await?;
     if hash != local.sha256 {
-        return Err(UksftaError::Input(
+        return Err(TagError::Input(
             "the server received different bytes; nothing was published".to_string(),
         ));
     }
@@ -355,7 +355,7 @@ impl Acks {
 }
 
 /// Send every range at or above `job.from` on the configured connections.
-async fn send_ranges(job: &Job<'_>) -> Result<u8, UksftaError> {
+async fn send_ranges(job: &Job<'_>) -> Result<u8, TagError> {
     if job.from == 0 {
         writer::create_temp(job.client, job.temp).await?;
     } else {
@@ -473,10 +473,10 @@ async fn send_ranges(job: &Job<'_>) -> Result<u8, UksftaError> {
     };
     let fresh = checkpoint::fresh(&job.unit.remote, job.temp, job.plan.chunk, &identity);
     acks.lock()
-        .map_err(|_| UksftaError::Input("the checkpoint lock is poisoned".to_string()))?
+        .map_err(|_| TagError::Input("the checkpoint lock is poisoned".to_string()))?
         .attach(fresh, job.unit.size);
 
-    let mut failure: Option<UksftaError> = None;
+    let mut failure: Option<TagError> = None;
     while let Some(joined) = tasks.join_next().await {
         match joined {
             Ok(Ok(())) => {}
@@ -486,7 +486,7 @@ async fn send_ranges(job: &Job<'_>) -> Result<u8, UksftaError> {
                 break;
             }
             Err(error) => {
-                failure = Some(UksftaError::Input(format!(
+                failure = Some(TagError::Input(format!(
                     "a segmented worker stopped: {error}"
                 )));
                 tasks.abort_all();
@@ -505,7 +505,7 @@ async fn send_ranges(job: &Job<'_>) -> Result<u8, UksftaError> {
 
     let (finished, remaining, dead, done) = scheduler
         .lock()
-        .map_err(|_| UksftaError::Input("the range queue is poisoned".to_string()))
+        .map_err(|_| TagError::Input("the range queue is poisoned".to_string()))
         .map(|guard| {
             (
                 guard.is_finished(),
@@ -515,14 +515,14 @@ async fn send_ranges(job: &Job<'_>) -> Result<u8, UksftaError> {
             )
         })?;
     if !finished {
-        return Err(UksftaError::Input(format!(
+        return Err(TagError::Input(format!(
             "no connection could finish the upload: {remaining} range(s) left, {dead} connection(s) gave up"
         )));
     }
 
     let mut guard = acks
         .lock()
-        .map_err(|_| UksftaError::Input("the checkpoint lock is poisoned".to_string()))?;
+        .map_err(|_| TagError::Input("the checkpoint lock is poisoned".to_string()))?;
     guard.finish(done, job.unit.size);
     Ok(signals
         .peak
@@ -531,7 +531,7 @@ async fn send_ranges(job: &Job<'_>) -> Result<u8, UksftaError> {
 }
 
 /// Make the temp file its final length before the first range.
-async fn preallocate(job: &Job<'_>) -> Result<(), UksftaError> {
+async fn preallocate(job: &Job<'_>) -> Result<(), TagError> {
     if !job.settings.segment.preallocate {
         return Ok(());
     }
@@ -614,14 +614,14 @@ async fn wait_for_turn(
     limit: &mut tokio::sync::watch::Receiver<u8>,
     worker: usize,
     scheduler: &Arc<Mutex<Scheduler>>,
-) -> Result<bool, UksftaError> {
+) -> Result<bool, TagError> {
     loop {
         if usize::from(*limit.borrow_and_update()) > worker {
             return Ok(true);
         }
         let finished = scheduler
             .lock()
-            .map_err(|_| UksftaError::Input("the range queue is poisoned".to_string()))?
+            .map_err(|_| TagError::Input("the range queue is poisoned".to_string()))?
             .is_finished();
         if finished {
             return Ok(false);
@@ -655,7 +655,7 @@ async fn run_worker(
     limit: &mut tokio::sync::watch::Receiver<u8>,
     limiter: Option<&RateLimiter>,
     trace: Option<&SegmentedTrace>,
-) -> Result<(), UksftaError> {
+) -> Result<(), TagError> {
     let reconnects = settings.segment.reconnects;
     let handles = writer::pipeline_depth(settings.transfer.requests);
     let mut attempts: u8 = 0;
@@ -708,7 +708,7 @@ async fn run_worker(
 
         let (current, file) = session
             .as_mut()
-            .ok_or_else(|| UksftaError::Input("a segmented worker lost its handle".to_string()))?;
+            .ok_or_else(|| TagError::Input("a segmented worker lost its handle".to_string()))?;
         let mut advance = |bytes: u64| {
             range_advanced(bars, worker, bytes);
             if let Some(trace) = trace {
@@ -724,7 +724,7 @@ async fn run_worker(
         let due = match &written {
             Ok(()) => acks
                 .lock()
-                .map_err(|_| UksftaError::Input("the checkpoint lock is poisoned".to_string()))?
+                .map_err(|_| TagError::Input("the checkpoint lock is poisoned".to_string()))?
                 .due(chunk.index, size),
             Err(_) => false,
         };
@@ -732,7 +732,7 @@ async fn run_worker(
             Ok(()) if due && current.sftp.support_fsync() => file
                 .sync_all()
                 .await
-                .map_err(|error| UksftaError::Input(format!("sftp: {error}"))),
+                .map_err(|error| TagError::Input(format!("sftp: {error}"))),
             Ok(()) => Ok(()),
             Err(error) => Err(error),
         };
@@ -744,9 +744,9 @@ async fn run_worker(
                 signals
                     .acked
                     .fetch_add(u64::from(chunk.len), Ordering::Relaxed);
-                let mut guard = acks.lock().map_err(|_| {
-                    UksftaError::Input("the checkpoint lock is poisoned".to_string())
-                })?;
+                let mut guard = acks
+                    .lock()
+                    .map_err(|_| TagError::Input("the checkpoint lock is poisoned".to_string()))?;
                 guard.ack(chunk.index, size);
             }
             Err(error) if is_fatal(&error) => {
@@ -781,37 +781,37 @@ async fn open_session(
     temp: &str,
     password: Option<&Secret>,
     handles: usize,
-) -> Result<(NativeSession, writer::RangeWriter), UksftaError> {
+) -> Result<(NativeSession, writer::RangeWriter), TagError> {
     let session = connect::connect_with(settings, password).await?;
     let file = writer::RangeWriter::open(&session.sftp, temp, handles).await?;
     Ok((session, file))
 }
 
-fn take(scheduler: &Arc<Mutex<Scheduler>>) -> Result<Option<Chunk>, UksftaError> {
+fn take(scheduler: &Arc<Mutex<Scheduler>>) -> Result<Option<Chunk>, TagError> {
     scheduler
         .lock()
-        .map_err(|_| UksftaError::Input("the range queue is poisoned".to_string()))
+        .map_err(|_| TagError::Input("the range queue is poisoned".to_string()))
         .map(|mut guard| guard.take())
 }
 
-fn complete(scheduler: &Arc<Mutex<Scheduler>>, index: u32) -> Result<(), UksftaError> {
+fn complete(scheduler: &Arc<Mutex<Scheduler>>, index: u32) -> Result<(), TagError> {
     scheduler
         .lock()
-        .map_err(|_| UksftaError::Input("the range queue is poisoned".to_string()))
+        .map_err(|_| TagError::Input("the range queue is poisoned".to_string()))
         .map(|mut guard| guard.complete(index))
 }
 
-fn fail(scheduler: &Arc<Mutex<Scheduler>>, index: u32) -> Result<(), UksftaError> {
+fn fail(scheduler: &Arc<Mutex<Scheduler>>, index: u32) -> Result<(), TagError> {
     scheduler
         .lock()
-        .map_err(|_| UksftaError::Input("the range queue is poisoned".to_string()))
+        .map_err(|_| TagError::Input("the range queue is poisoned".to_string()))
         .map(|mut guard| guard.fail(index))
 }
 
-fn mark_dead(scheduler: &Arc<Mutex<Scheduler>>) -> Result<(), UksftaError> {
+fn mark_dead(scheduler: &Arc<Mutex<Scheduler>>) -> Result<(), TagError> {
     scheduler
         .lock()
-        .map_err(|_| UksftaError::Input("the range queue is poisoned".to_string()))
+        .map_err(|_| TagError::Input("the range queue is poisoned".to_string()))
         .map(|mut guard| guard.mark_worker_dead())
 }
 
@@ -826,11 +826,11 @@ pub struct Extensions {
 ///
 /// # Errors
 /// Returns `Input` when the connection fails.
-pub fn probe(settings: &Settings) -> Result<Extensions, UksftaError> {
+pub fn probe(settings: &Settings) -> Result<Extensions, TagError> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-        .map_err(UksftaError::Io)?;
+        .map_err(TagError::Io)?;
     runtime.block_on(async {
         let session = connect::connect(settings).await?;
         Ok(Extensions {
@@ -847,14 +847,11 @@ fn backoff(attempt: u8) -> Duration {
 }
 
 /// A failure a retry cannot fix: the local file, the key, or the host.
-pub fn is_fatal(error: &UksftaError) -> bool {
+pub fn is_fatal(error: &TagError) -> bool {
     match error {
-        UksftaError::Io(_) => false,
-        UksftaError::Parse(_)
-        | UksftaError::Check(_)
-        | UksftaError::Auth(_)
-        | UksftaError::Locked(_) => true,
-        UksftaError::Input(message) => {
+        TagError::Io(_) => false,
+        TagError::Parse(_) | TagError::Check(_) | TagError::Auth(_) | TagError::Locked(_) => true,
+        TagError::Input(message) => {
             const FATAL: [&str; 9] = [
                 "cannot read ",
                 "cannot seek ",
@@ -906,10 +903,7 @@ mod backoff_tests {
             "authentication failed",
             "no key file or ssh-agent identity",
         ] {
-            assert!(
-                is_fatal(&UksftaError::Input(message.to_string())),
-                "{message}"
-            );
+            assert!(is_fatal(&TagError::Input(message.to_string())), "{message}");
         }
         for message in [
             "sftp: Sftp server reported error kind NoSuchFile",
@@ -917,11 +911,11 @@ mod backoff_tests {
             "a segmented worker lost its handle",
         ] {
             assert!(
-                !is_fatal(&UksftaError::Input(message.to_string())),
+                !is_fatal(&TagError::Input(message.to_string())),
                 "{message}"
             );
         }
-        assert!(!is_fatal(&UksftaError::Io(std::io::Error::other("pipe"))));
+        assert!(!is_fatal(&TagError::Io(std::io::Error::other("pipe"))));
     }
 
     #[test]
@@ -949,7 +943,7 @@ mod backoff_tests {
             sha256: "a".repeat(64),
         };
         acks.attach(
-            checkpoint::fresh("/r/a.pbo", "/r/a.pbo.uksfta-part", CHUNK, &identity),
+            checkpoint::fresh("/r/a.pbo", "/r/a.pbo.tag-part", CHUNK, &identity),
             SIZE,
         );
         let saved = checkpoint::load(&path).expect("a checkpoint");

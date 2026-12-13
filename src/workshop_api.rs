@@ -2,7 +2,7 @@
 //! GetPublishedFileDetails request builder for every caller, so the
 //! timeout and the form shape cannot drift apart.
 
-use crate::error::UksftaError;
+use crate::error::TagError;
 
 const GET_PUBLISHED_FILE_DETAILS_URL: &str =
     "https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/";
@@ -69,7 +69,7 @@ struct ResponseInner {
 pub fn fetch_published_file_details(
     ids: &[String],
     client: &reqwest::blocking::Client,
-) -> Result<Vec<FileDetail>, UksftaError> {
+) -> Result<Vec<FileDetail>, TagError> {
     let mut details = Vec::new();
     for chunk in ids.chunks(100) {
         let mut form = String::from("itemcount=");
@@ -85,12 +85,10 @@ pub fn fetch_published_file_details(
             .send()
             .ok()
             .and_then(|r| r.text().ok())
-            .ok_or_else(|| {
-                UksftaError::Input("GetPublishedFileDetails request failed".to_string())
-            })?;
+            .ok_or_else(|| TagError::Input("GetPublishedFileDetails request failed".to_string()))?;
 
         let parsed: PublishedFileDetailsResponse = serde_json::from_str(&body)
-            .map_err(|e| UksftaError::Parse(format!("GetPublishedFileDetails response: {e}")))?;
+            .map_err(|e| TagError::Parse(format!("GetPublishedFileDetails response: {e}")))?;
         details.extend(parsed.response.publishedfiledetails);
     }
     Ok(details)
@@ -129,7 +127,7 @@ pub struct CollectionChild {
 pub fn fetch_collection_members(
     collection_id: &str,
     client: &reqwest::blocking::Client,
-) -> Result<Vec<String>, UksftaError> {
+) -> Result<Vec<String>, TagError> {
     let form = format!("collectioncount=1&publishedfileids[0]={collection_id}");
     let body = client
         .post(GET_COLLECTION_DETAILS_URL)
@@ -138,10 +136,10 @@ pub fn fetch_collection_members(
         .send()
         .ok()
         .and_then(|r| r.text().ok())
-        .ok_or_else(|| UksftaError::Input("GetCollectionDetails request failed".to_string()))?;
+        .ok_or_else(|| TagError::Input("GetCollectionDetails request failed".to_string()))?;
 
     let parsed: CollectionDetailsResponse = serde_json::from_str(&body)
-        .map_err(|e| UksftaError::Parse(format!("GetCollectionDetails response: {e}")))?;
+        .map_err(|e| TagError::Parse(format!("GetCollectionDetails response: {e}")))?;
     let mut members = Vec::new();
     for detail in parsed.response.collectiondetails {
         for child in detail.children {

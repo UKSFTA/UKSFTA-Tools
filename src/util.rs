@@ -299,7 +299,7 @@ mod tests {
 
     #[test]
     fn find_pbos_finds_pbos_recursively() {
-        let dir = std::env::temp_dir().join("uksfta-find-pbos");
+        let dir = std::env::temp_dir().join("tag-find-pbos");
         fs::create_dir_all(dir.join("nested")).unwrap();
         fs::write(dir.join("a.pbo"), b"a").unwrap();
         fs::write(dir.join("nested").join("b.PBO"), b"b").unwrap();
@@ -311,7 +311,7 @@ mod tests {
 
     #[test]
     fn find_pbos_missing_dir_returns_empty() {
-        assert!(find_pbos(Path::new("/nonexistent/uksfta/find-pbos")).is_empty());
+        assert!(find_pbos(Path::new("/nonexistent/tag/find-pbos")).is_empty());
     }
 
     #[test]
@@ -365,7 +365,7 @@ mod tests {
 
     #[test]
     fn file_sha256_matches_known_value() {
-        let dir = std::env::temp_dir().join("uksfta-sha-test");
+        let dir = std::env::temp_dir().join("tag-sha-test");
         fs::create_dir_all(&dir).unwrap();
         let f = dir.join("data.bin");
         fs::write(&f, b"hello world").unwrap();
@@ -379,12 +379,12 @@ mod tests {
 
     #[test]
     fn file_sha256_missing_file_returns_none() {
-        assert_eq!(file_sha256(Path::new("/nonexistent/uksfta/test.pbo")), None);
+        assert_eq!(file_sha256(Path::new("/nonexistent/tag/test.pbo")), None);
     }
 
     #[test]
     fn file_sha256_with_buffer_matches_the_default_digest() {
-        let dir = std::env::temp_dir().join("uksfta-sha-buffer-test");
+        let dir = std::env::temp_dir().join("tag-sha-buffer-test");
         fs::create_dir_all(&dir).unwrap();
         let f = dir.join("data.bin");
         fs::write(&f, vec![b'q'; 3 * 1024 * 1024 + 17]).unwrap();

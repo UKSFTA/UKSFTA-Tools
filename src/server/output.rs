@@ -6,7 +6,7 @@ use super::config::Settings;
 use super::plan::{Action, Finding, Plan};
 use super::report::upload_units;
 
-/// Writer for `--json` on `uksfta server`.
+/// Writer for `--json` on `tag server`.
 #[derive(Serialize)]
 pub struct JsonReport {
     pub schema_version: u32,
@@ -207,7 +207,7 @@ impl JsonReport {
         segment_counts: Option<(u8, u8, u8)>,
         segment_probe: Option<&super::native::probe::Decision>,
         sent: &[super::summary::SentFile],
-        result: &Result<(), crate::error::UksftaError>,
+        result: &Result<(), crate::error::TagError>,
     ) -> Self {
         let counts = plan.map_or_else(CountsJson::default, |plan| CountsJson {
             local_pbos: plan.local_pbos,
@@ -326,7 +326,7 @@ impl JsonReport {
         let status = plan.map(|plan| plan.status().as_str().to_string());
         let result_name = match result {
             Ok(()) => "ok",
-            Err(crate::error::UksftaError::Check(_)) => "check-failed",
+            Err(crate::error::TagError::Check(_)) => "check-failed",
             Err(_) => "input-error",
         };
         Self {
@@ -474,7 +474,7 @@ impl DoctorReport {
         free_space: Option<u64>,
         connect_ms: u64,
         total_ms: u64,
-        result: &Result<(), crate::error::UksftaError>,
+        result: &Result<(), crate::error::TagError>,
     ) -> Self {
         Self {
             schema_version: 1,

@@ -30,7 +30,7 @@ no port publishing is needed. On a host where the Docker build cannot reach
 the registry, build first with the host network and start without a build:
 
 ```bash
-docker build --network=host -t uksfta-sftp-test tools/sftp-test-server
+docker build --network=host -t tag-sftp-test tools/sftp-test-server
 docker compose -f tools/sftp-test-server/docker-compose.yml up -d --no-build
 ```
 
@@ -38,7 +38,7 @@ Connect by hand:
 
 ```bash
 sftp -P 2222 -i tools/sftp-test-server/keys/id_ed25519 \
-  -o StrictHostKeyChecking=no uksfta@127.0.0.1
+  -o StrictHostKeyChecking=no tag@127.0.0.1
 ```
 
 Force-kill a transfer, to test resume:
@@ -50,8 +50,8 @@ docker compose -f tools/sftp-test-server/docker-compose.yml up -d
 
 The kill cases stop the server-side sftp subsystem processes through that
 compose file. When two suites must not share one server, start a second
-fixture and point the kill at it with `UKSFTA_SFTP_COMPOSE`, for example
-`UKSFTA_SFTP_COMPOSE=/path/to/compose.yml`. The file must name its service
+fixture and point the kill at it with `TAG_SFTP_COMPOSE`, for example
+`TAG_SFTP_COMPOSE=/path/to/compose.yml`. The file must name its service
 `sftp`.
 
 ## Shaped fixture
@@ -62,7 +62,7 @@ network is never touched. `shape.sh` refuses to run outside a container, and
 `netem.sh` is disabled.
 
 ```bash
-docker build --network=host -t uksfta-sftp-test tools/sftp-test-server
+docker build --network=host -t tag-sftp-test tools/sftp-test-server
 docker compose -f tools/sftp-test-server/docker-compose.shaped.yml up -d --no-build
 docker compose -f tools/sftp-test-server/docker-compose.shaped.yml exec -T shaped \
   sh /shape.sh apply
@@ -92,18 +92,18 @@ shaped suites on a host whose kernel provides `sch_netem`.
 Start the server, then:
 
 ```bash
-UKSFTA_SFTP_LIVE=1 cargo test --locked -- --ignored native::tests
-UKSFTA_SFTP_LIVE=1 cargo test --locked --test sftp_live -- --ignored
+TAG_SFTP_LIVE=1 cargo test --locked -- --ignored native::tests
+TAG_SFTP_LIVE=1 cargo test --locked --test sftp_live -- --ignored
 ```
 
-Without `UKSFTA_SFTP_LIVE=1` every live test is ignored.
+Without `TAG_SFTP_LIVE=1` every live test is ignored.
 
 The shaped cases need the bridge fixture and shaping:
 
 ```bash
-UKSFTA_SFTP_LIVE=1 UKSFTA_SFTP_SHAPED=1 \
+TAG_SFTP_LIVE=1 TAG_SFTP_SHAPED=1 \
   cargo test --locked --test throughput_live -- --ignored --nocapture
-UKSFTA_SFTP_LIVE=1 UKSFTA_SFTP_SHAPED=1 \
+TAG_SFTP_LIVE=1 TAG_SFTP_SHAPED=1 \
   cargo test --locked --test sftp_live -- --ignored
 ```
 

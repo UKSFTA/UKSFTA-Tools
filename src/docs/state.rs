@@ -8,7 +8,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::atomic::write_atomic_with_backup;
-use crate::error::UksftaError;
+use crate::error::TagError;
 
 /// One installed Workshop item as it appeared in `mods.lock`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -44,23 +44,23 @@ fn schema_version() -> u32 {
 
 /// Read the state file. A missing file is `None`; an unparseable file is an
 /// error, so a corrupt baseline is never replaced with an empty one.
-pub fn load(path: &Path) -> Result<Option<PublishState>, UksftaError> {
+pub fn load(path: &Path) -> Result<Option<PublishState>, TagError> {
     if !path.exists() {
         return Ok(None);
     }
     let text = fs::read_to_string(path)?;
     let state = serde_json::from_str(&text)
-        .map_err(|e| UksftaError::Parse(format!("failed to parse {}: {e}", path.display())))?;
+        .map_err(|e| TagError::Parse(format!("failed to parse {}: {e}", path.display())))?;
     Ok(Some(state))
 }
 
 /// Write the state atomically. The parent directory is created on first use.
-pub fn save(path: &Path, state: &PublishState) -> Result<(), UksftaError> {
+pub fn save(path: &Path, state: &PublishState) -> Result<(), TagError> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
     let json = serde_json::to_string_pretty(state)
-        .map_err(|e| UksftaError::Parse(format!("failed to serialize state: {e}")))?;
+        .map_err(|e| TagError::Parse(format!("failed to serialize state: {e}")))?;
     write_atomic_with_backup(path, json.as_bytes())
 }
 
@@ -69,7 +69,7 @@ mod tests {
     use super::*;
 
     fn temp_path(name: &str) -> std::path::PathBuf {
-        std::env::temp_dir().join(format!("uksfta-docs-state-{name}-{}", std::process::id()))
+        std::env::temp_dir().join(format!("tag-docs-state-{name}-{}", std::process::id()))
     }
 
     fn sample() -> PublishState {

@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-This tool is internal to the UKSF Task Force Alpha unit, but security
+This tool is internal to the TAG UK unit, but security
 matters regardless. If you find a security issue, report it privately
 rather than in a public issue.
 

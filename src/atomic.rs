@@ -4,34 +4,34 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::error::UksftaError;
+use crate::error::TagError;
 
 /// Write `bytes` to `path` through a sibling temp file and a rename.
 /// The temp file is removed when the write or the rename fails.
-pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), UksftaError> {
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), TagError> {
     let file_name = path
         .file_name()
         .and_then(|n| n.to_str())
-        .unwrap_or("uksfta.tmp");
+        .unwrap_or("tag.tmp");
     let dir = path.parent().unwrap_or_else(|| Path::new("."));
     let tmp = dir.join(format!(".{}.{}.tmp", file_name, std::process::id()));
 
     if let Err(e) = fs::write(&tmp, bytes) {
         let _ = fs::remove_file(&tmp);
-        return Err(UksftaError::Io(e));
+        return Err(TagError::Io(e));
     }
     if let Err(e) = fs::rename(&tmp, path) {
         let _ = fs::remove_file(&tmp);
-        return Err(UksftaError::Io(e));
+        return Err(TagError::Io(e));
     }
     Ok(())
 }
 
 /// Copy an existing `path` to `{path}.bak`, then call [`write_atomic`].
 /// A path that does not exist is written without a backup.
-pub fn write_atomic_with_backup(path: &Path, bytes: &[u8]) -> Result<(), UksftaError> {
+pub fn write_atomic_with_backup(path: &Path, bytes: &[u8]) -> Result<(), TagError> {
     if path.exists() {
-        fs::copy(path, backup_path(path)).map_err(UksftaError::Io)?;
+        fs::copy(path, backup_path(path)).map_err(TagError::Io)?;
     }
     write_atomic(path, bytes)
 }

@@ -1,15 +1,15 @@
-use crate::error::UksftaError;
+use crate::error::TagError;
 use crate::util::workshop_url;
 use std::path::Path;
 
 const MODLIST_TEMPLATE_HEADER: &str = "\
 <?xml version=\"1.0\" encoding=\"utf-8\"?>\n\
 <html>\n\
-<!--Exported with uksfta: https://github.com/UKSFTA/UKSFTA-Tools-->\n\
+<!--Exported with tag: https://github.com/TAG-UK/12ABG-Tools-->\n\
   <head>\n\
     <meta name=\"arma:Type\" content=\"preset\" />\n\
     <meta name=\"arma:PresetName\" content=\"{{PRESET_NAME}}\" />\n\
-    <meta name=\"generator\" content=\"uksfta\" />\n\
+    <meta name=\"generator\" content=\"tag\" />\n\
     <title>Arma 3</title>\n\
     <link href=\"https://fonts.googleapis.com/css?family=Roboto\" rel=\"stylesheet\" type=\"text/css\" />\n\
     <style>\n\
@@ -99,7 +99,7 @@ const MODLIST_TEMPLATE_FOOTER: &str = "\
       <table />\n\
     </div>\n\
     <div class=\"footer\">\n\
-      <span>Created by uksfta.</span>\n\
+      <span>Created by tag.</span>\n\
     </div>\n\
   </body>\n\
 </html>\n";
@@ -141,19 +141,19 @@ pub fn generate_preset(
     mods: &[(String, String)],
     path: &Path,
     preset_name: &str,
-) -> Result<(), UksftaError> {
+) -> Result<(), TagError> {
     let html = preset_html(mods, preset_name);
     crate::atomic::write_atomic(path, html.as_bytes())?;
     println!("Modlist written to {}", path.display());
     Ok(())
 }
 
-pub fn generate_modlist(missing: &[(String, String)], path: &Path) -> Result<(), UksftaError> {
+pub fn generate_modlist(missing: &[(String, String)], path: &Path) -> Result<(), TagError> {
     if missing.is_empty() {
         return Ok(());
     }
 
-    generate_preset(missing, path, "UKSFTA Missing Mods")
+    generate_preset(missing, path, "TAG Missing Mods")
 }
 
 #[cfg(test)]
@@ -181,7 +181,7 @@ mod tests {
     }
 
     fn temp_dir(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("uksfta-html-{}-{}", name, std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tag-html-{}-{}", name, std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -202,8 +202,8 @@ mod tests {
         let path = dir.join("missing-mods.html");
         generate_modlist(&[("450814997".to_string(), "CBA_A3".to_string())], &path).unwrap();
         let html = std::fs::read_to_string(&path).unwrap();
-        assert!(html.contains("content=\"UKSFTA Missing Mods\""));
-        assert!(html.contains("<strong>UKSFTA Missing Mods</strong>"));
+        assert!(html.contains("content=\"TAG Missing Mods\""));
+        assert!(html.contains("<strong>TAG Missing Mods</strong>"));
         assert!(html.contains("<title>Arma 3</title>"));
         assert!(html.contains("CBA_A3"));
         let _ = std::fs::remove_dir_all(&dir);

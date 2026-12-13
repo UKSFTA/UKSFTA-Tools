@@ -18,7 +18,7 @@ mod tests;
 use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 
-use crate::error::UksftaError;
+use crate::error::TagError;
 use crate::lock::load_lock;
 use crate::modlist::{
     persist_dependencies, persist_ignored, resolve_all_required, DepMap, ModEntry,
@@ -81,10 +81,9 @@ pub(crate) fn unpullable_dependencies(plan: &plan::SyncPlan) -> Vec<String> {
 /// The Workshop ids a launcher modlist provides. Direct ids always count.
 /// With network access, ids that name a Workshop collection also contribute
 /// their members. A failed collection lookup is a warning and is skipped.
-fn provided_modlist_ids(path: &Path, offline: bool) -> Result<HashSet<String>, UksftaError> {
-    let content = std::fs::read_to_string(path).map_err(|e| {
-        UksftaError::Input(format!("failed to read modlist {}: {e}", path.display()))
-    })?;
+fn provided_modlist_ids(path: &Path, offline: bool) -> Result<HashSet<String>, TagError> {
+    let content = std::fs::read_to_string(path)
+        .map_err(|e| TagError::Input(format!("failed to read modlist {}: {e}", path.display())))?;
     let mut provided = fill::provided_ids(&content);
     if offline {
         return Ok(provided);
@@ -112,10 +111,10 @@ pub fn sync_mods(
     mods: &[ModEntry],
     ignored: &[String],
     opts: &SyncOptions,
-) -> Result<(), UksftaError> {
+) -> Result<(), TagError> {
     let caches = find_all_workshop_caches();
     if caches.is_empty() {
-        return Err(UksftaError::Input(
+        return Err(TagError::Input(
             "Workshop cache not found. Is Steam installed?".to_string(),
         ));
     }
@@ -177,7 +176,7 @@ pub fn sync_mods(
     let unpullable = unpullable_dependencies(&plan);
     if !unpullable.is_empty() {
         missing::report_missing(&plan, opts.modlist && !opts.dry_run, opts.modlist_path)?;
-        return Err(UksftaError::Check(format!(
+        return Err(TagError::Check(format!(
             "required dependencies missing from the Workshop cache: {}",
             unpullable.join(", ")
         )));

@@ -1,7 +1,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
-use crate::error::UksftaError;
+use crate::error::TagError;
 use crate::lock::{load_lock, LockFile};
 use crate::modlist::{parse_mod_sources, ModEntry};
 use crate::steam::{find_all_workshop_caches, find_mod_in_caches};
@@ -64,10 +64,10 @@ pub(crate) fn audit_targets(
 }
 
 /// Audit each target's PBOs against addons/ (present/missing per PBO).
-pub fn audit(missing_only: bool) -> Result<(), UksftaError> {
+pub fn audit(missing_only: bool) -> Result<(), TagError> {
     let (mods, ignored) = parse_mod_sources(Path::new("mod_sources.txt"))?;
     if mods.is_empty() {
-        return Err(UksftaError::Input(
+        return Err(TagError::Input(
             "No mods found in mod_sources.txt".to_string(),
         ));
     }
@@ -80,7 +80,7 @@ pub fn audit(missing_only: bool) -> Result<(), UksftaError> {
 
     let caches = find_all_workshop_caches();
     if caches.is_empty() {
-        return Err(UksftaError::Input(
+        return Err(TagError::Input(
             "Workshop cache not found. Is Steam installed?".to_string(),
         ));
     }
@@ -234,7 +234,7 @@ pub fn audit(missing_only: bool) -> Result<(), UksftaError> {
         for m in &missing_list {
             println!("  {}", m);
         }
-        return Err(UksftaError::Check(format!(
+        return Err(TagError::Check(format!(
             "{} PBOs missing",
             missing_list.len()
         )));

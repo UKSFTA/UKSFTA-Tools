@@ -100,7 +100,7 @@ pub struct ResolvedOrigin {
 }
 
 /// The local identity cache type: search term -> candidate entries,
-/// persisted to .uksfta/identities.json. The entry type is generic so
+/// persisted to .tag/identities.json. The entry type is generic so
 /// each consumer stores the data it needs (ScoredCandidate in the
 /// investigate command, plain id/title pairs in tests).
 pub type IdentityCache<T> = HashMap<String, Vec<T>>;
@@ -158,7 +158,7 @@ pub fn build_pbo_index(mod_dirs: &[ModDir]) -> PboIndex<'_> {
 /// `candidates` is the prebuilt per-name copy list from the index, each
 /// with its prefix already read.
 ///
-/// Set `UKSFTA_ORIGIN_TRACE` to report every byte-hash fallback on
+/// Set `TAG_ORIGIN_TRACE` to report every byte-hash fallback on
 /// stderr, with the target size and the number of copies it must hash.
 pub fn resolve_pbo_from_index(
     pbo_path: &Path,
@@ -220,13 +220,13 @@ pub fn resolve_pbo_from_index(
     })
 }
 
-/// Report a byte-hash fallback when `UKSFTA_ORIGIN_TRACE` is set.
+/// Report a byte-hash fallback when `TAG_ORIGIN_TRACE` is set.
 ///
 /// The fallback hashes whole files, so how often it runs and how large
 /// the files are decides what it costs. It is a report, never a change to
 /// the result.
 fn trace_fallback(pbo_path: &Path, copies: usize) {
-    if std::env::var_os("UKSFTA_ORIGIN_TRACE").is_none() {
+    if std::env::var_os("TAG_ORIGIN_TRACE").is_none() {
         return;
     }
     let name = pbo_path.file_name().map(|n| n.to_string_lossy());
@@ -308,7 +308,7 @@ mod tests {
 
     #[test]
     fn resolve_pbo_origin_prefers_standalone_over_pack() {
-        let dir = std::env::temp_dir().join("uksfta-origin-test");
+        let dir = std::env::temp_dir().join("tag-origin-test");
         fs::create_dir_all(&dir).unwrap();
 
         // mod 111 (standalone, 1 PBO) and mod 222 (pack, 50 PBOs) both
@@ -357,7 +357,7 @@ mod tests {
 
     #[test]
     fn resolve_pbo_origin_no_match_returns_none() {
-        let dir = std::env::temp_dir().join("uksfta-origin-none");
+        let dir = std::env::temp_dir().join("tag-origin-none");
         fs::create_dir_all(&dir).unwrap();
         let mod_dir = dir.join("111").join("addons");
         fs::create_dir_all(&mod_dir).unwrap();
@@ -387,7 +387,7 @@ mod tests {
         // Two folders hold same-named PBOs with the same prefix but
         // different bytes (a pack repacked the mod's copy). The origin
         // must be the folder with fewer roots (the standalone mod).
-        let dir = std::env::temp_dir().join("uksfta-prefix-origin");
+        let dir = std::env::temp_dir().join("tag-prefix-origin");
         fs::create_dir_all(&dir).unwrap();
         let standalone = dir.join("111").join("addons");
         let pack = dir.join("222").join("addons");
@@ -437,7 +437,7 @@ mod tests {
         // One name in several packs, as ace_common.pbo is in reality. The
         // cached-prefix lookup must reach the same folder as the rescan
         // that re-reads every header.
-        let dir = std::env::temp_dir().join("uksfta-origin-index");
+        let dir = std::env::temp_dir().join("tag-origin-index");
         fs::remove_dir_all(&dir).ok();
         let standalone = dir.join("111").join("addons");
         let pack_a = dir.join("222").join("addons");
@@ -562,7 +562,7 @@ mod tests {
         // The prefix is stored at build time, so a match needs no file
         // access. A path that does not exist proves the point: a rescan
         // finds nothing, the cached lookup finds the folder.
-        let dir = std::env::temp_dir().join("uksfta-origin-cached");
+        let dir = std::env::temp_dir().join("tag-origin-cached");
         fs::remove_dir_all(&dir).ok();
         fs::create_dir_all(&dir).unwrap();
         let missing = dir.join("111").join("addons").join("common.pbo");
@@ -597,9 +597,9 @@ mod tests {
 
     #[test]
     fn identity_cache_round_trips() {
-        let dir = std::env::temp_dir().join("uksfta-idcache-test");
+        let dir = std::env::temp_dir().join("tag-idcache-test");
         fs::create_dir_all(&dir).unwrap();
-        // Point the cache at the test dir so we do not touch .uksfta in
+        // Point the cache at the test dir so we do not touch .tag in
         // the workspace; run the round-trip via direct file IO.
         let path = dir.join("identities.json");
         let mut cache: IdentityCache<(String, String)> = HashMap::new();

@@ -1,4 +1,4 @@
-//! The read-only preflight behind `uksfta server --doctor`.
+//! The read-only preflight behind `tag server --doctor`.
 //!
 //! It resolves the settings, checks the known_hosts file, lists the pack
 //! folder with one batch and asks for free space. It never plans, verifies,
@@ -11,7 +11,7 @@ use super::config::Settings;
 use super::hostkey::HostKeyPolicy;
 use super::parse;
 use super::sftp::{quote, Sftp};
-use crate::error::UksftaError;
+use crate::error::TagError;
 
 /// One doctor result.
 pub struct Check {
@@ -159,7 +159,7 @@ pub fn segment_size_line(settings: &Settings, largest: Option<u64>) -> String {
     }
 }
 
-fn list(client: &Sftp, settings: &Settings, pack_dir: &str) -> Result<(usize, u64), UksftaError> {
+fn list(client: &Sftp, settings: &Settings, pack_dir: &str) -> Result<(usize, u64), TagError> {
     let lines = vec![
         format!("cd {}", quote(&settings.root)?),
         format!("-cd {}", quote(pack_dir)?),
@@ -168,7 +168,7 @@ fn list(client: &Sftp, settings: &Settings, pack_dir: &str) -> Result<(usize, u6
     ];
     let blocks = parse::parse_blocks(&client.batch(&lines)?);
     let block = parse::find_block(&blocks, pack_dir)
-        .ok_or_else(|| UksftaError::Input(format!("no pack folder at {pack_dir}")))?;
+        .ok_or_else(|| TagError::Input(format!("no pack folder at {pack_dir}")))?;
     let files: Vec<_> = block
         .entries
         .iter()

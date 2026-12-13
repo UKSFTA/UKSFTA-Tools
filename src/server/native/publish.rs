@@ -4,7 +4,7 @@ use openssh_sftp_client::metadata::MetaDataBuilder;
 use openssh_sftp_client::{Sftp, UnixTimeStamp};
 
 use super::writer::plan_aside_name;
-use crate::error::UksftaError;
+use crate::error::TagError;
 
 /// How the temp file reached the final name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,13 +33,13 @@ pub async fn publish(
     final_path: &str,
     run_id: &str,
     mtime: Option<u64>,
-) -> Result<PublishMethod, UksftaError> {
+) -> Result<PublishMethod, TagError> {
     let mut fs = sftp.fs();
     let method = choose(sftp.support_posix_rename());
     match method {
         PublishMethod::PosixRename => {
             fs.rename(temp, final_path).await.map_err(|error| {
-                UksftaError::Input(format!("cannot publish {final_path}: {error}"))
+                TagError::Input(format!("cannot publish {final_path}: {error}"))
             })?;
         }
         PublishMethod::RenameAside => {
@@ -47,14 +47,14 @@ pub async fn publish(
             let existed = fs.metadata(final_path).await.is_ok();
             if existed {
                 fs.rename(final_path, &aside).await.map_err(|error| {
-                    UksftaError::Input(format!("cannot move {final_path} aside: {error}"))
+                    TagError::Input(format!("cannot move {final_path} aside: {error}"))
                 })?;
             }
             if let Err(error) = fs.rename(temp, final_path).await {
                 if existed {
                     let _ = fs.rename(&aside, final_path).await;
                 }
-                return Err(UksftaError::Input(format!(
+                return Err(TagError::Input(format!(
                     "cannot publish {final_path}: {error}"
                 )));
             }
@@ -92,7 +92,7 @@ mod tests {
     #[test]
     fn the_aside_name_is_not_loadable() {
         let aside = super::plan_aside_name("/r/a.pbo", "abcdef0123456789");
-        assert!(aside.ends_with(".uksfta-old-abcdef0123456789"));
+        assert!(aside.ends_with(".tag-old-abcdef0123456789"));
         assert!(!aside.ends_with(".pbo"));
     }
 }

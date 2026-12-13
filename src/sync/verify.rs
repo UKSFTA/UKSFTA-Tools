@@ -1,13 +1,13 @@
 use std::path::Path;
 
-use crate::error::UksftaError;
+use crate::error::TagError;
 use crate::lock::load_lock;
 
 /// Confirm every PBO recorded in the lock is present.
-pub fn verify() -> Result<(), UksftaError> {
+pub fn verify() -> Result<(), TagError> {
     let lock_path = Path::new("mods.lock");
     if !lock_path.exists() {
-        return Err(UksftaError::Input(
+        return Err(TagError::Input(
             "No mods.lock found. Run sync first.".to_string(),
         ));
     }
@@ -25,7 +25,7 @@ pub fn verify() -> Result<(), UksftaError> {
     }
 
     if missing > 0 {
-        return Err(UksftaError::Check(format!("{missing} PBOs missing")));
+        return Err(TagError::Check(format!("{missing} PBOs missing")));
     }
     println!(
         "All {} mods verified ({} PBOs)",

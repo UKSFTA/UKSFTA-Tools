@@ -2,7 +2,7 @@ use super::legacy::is_ignore_marker;
 use super::migrate::migrate_legacy_if_needed;
 use super::parse_html::parse_modlist_html;
 use super::parse_mod_sources_content;
-use crate::error::UksftaError;
+use crate::error::TagError;
 use crate::util::{toml_escape, workshop_url};
 use std::collections::HashSet;
 use std::fs;
@@ -11,16 +11,15 @@ use std::path::Path;
 /// Import mods from an Arma 3 launcher modlist HTML file into mod_sources.txt.
 /// Appends each Steam mod as "{id} # {name}" (legacy) or a `[[mods]]` block
 /// (TOML). Local mods and duplicates are skipped with a message.
-pub fn import_modlist(modlist_file: &Path, dry_run: bool) -> Result<(), UksftaError> {
-    let content = fs::read_to_string(modlist_file).map_err(|e| {
-        UksftaError::Input(format!("cannot read {}: {}", modlist_file.display(), e))
-    })?;
+pub fn import_modlist(modlist_file: &Path, dry_run: bool) -> Result<(), TagError> {
+    let content = fs::read_to_string(modlist_file)
+        .map_err(|e| TagError::Input(format!("cannot read {}: {}", modlist_file.display(), e)))?;
 
     // Parse <tr data-type="ModContainer"> rows from the launcher export
     let (found, local_mods) = parse_modlist_html(&content);
 
     if found.is_empty() && local_mods.is_empty() {
-        return Err(UksftaError::Input(format!(
+        return Err(TagError::Input(format!(
             "No mods found in {}. Is it an Arma 3 launcher modlist?",
             modlist_file.display()
         )));
@@ -117,11 +116,11 @@ pub fn import_modlist(modlist_file: &Path, dry_run: bool) -> Result<(), UksftaEr
 /// Read `mod_sources.txt`. A missing file is an empty list, so the first
 /// import creates it. Any other read error is returned: a damaged file must
 /// never be overwritten with a truncated one.
-fn read_sources(path: &Path) -> Result<String, UksftaError> {
+fn read_sources(path: &Path) -> Result<String, TagError> {
     match fs::read_to_string(path) {
         Ok(content) => Ok(content),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
-        Err(error) => Err(UksftaError::Io(error)),
+        Err(error) => Err(TagError::Io(error)),
     }
 }
 
@@ -173,8 +172,7 @@ mod tests {
     }
 
     fn temp_dir(tag: &str) -> std::path::PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("uksfta-import-{}-{}", tag, std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tag-import-{}-{}", tag, std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir

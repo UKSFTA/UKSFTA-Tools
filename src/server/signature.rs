@@ -171,7 +171,7 @@ fn read_u32_le(bytes: &[u8], offset: usize) -> u32 {
 mod tests {
     use super::*;
 
-    const AUTHORITY: &str = "uksfta_1.0.1";
+    const AUTHORITY: &str = "tag_1.0.1";
 
     fn key_file(authority: &str, public: bool) -> Vec<u8> {
         let bits: u32 = 1024;
@@ -236,7 +236,7 @@ mod tests {
     #[test]
     fn a_bad_magic_is_refused() {
         let mut bytes = key_file(AUTHORITY, true);
-        let magic = 12 + 1 + 12;
+        let magic = AUTHORITY.len() + 1 + 12;
         bytes[magic..magic + 4].copy_from_slice(b"RSA9");
         assert_eq!(read_key_name(&bytes).unwrap_err(), KeyNameError::BadHeader);
     }
@@ -244,21 +244,21 @@ mod tests {
     #[test]
     fn a_truncated_header_is_refused() {
         let mut bytes = key_file(AUTHORITY, true);
-        bytes.truncate(12 + 1 + 10);
+        bytes.truncate(AUTHORITY.len() + 1 + 10);
         assert_eq!(read_key_name(&bytes).unwrap_err(), KeyNameError::Truncated);
     }
 
     #[test]
     fn a_blob_size_that_disagrees_with_bits_is_refused() {
         let mut bytes = key_file(AUTHORITY, true);
-        let blob = 12 + 1;
+        let blob = AUTHORITY.len() + 1;
         bytes[blob..blob + 4].copy_from_slice(&84u32.to_le_bytes());
         assert_eq!(read_key_name(&bytes).unwrap_err(), KeyNameError::BadSize);
     }
 
     #[test]
     fn a_bad_version_algorithm_or_bits_is_refused() {
-        let header = 12 + 1;
+        let header = AUTHORITY.len() + 1;
 
         let mut version = key_file(AUTHORITY, true);
         version[header + 5] = 3;
@@ -282,7 +282,7 @@ mod tests {
     #[test]
     fn an_even_exponent_is_refused() {
         let mut bytes = key_file(AUTHORITY, true);
-        let exponent = 12 + 1 + 20;
+        let exponent = AUTHORITY.len() + 1 + 20;
         bytes[exponent..exponent + 4].copy_from_slice(&65536u32.to_le_bytes());
         assert_eq!(read_key_name(&bytes).unwrap_err(), KeyNameError::BadHeader);
     }
@@ -296,7 +296,7 @@ mod tests {
 
     #[test]
     fn the_real_pack_key_is_read_when_it_is_present() {
-        let path = Path::new("../UKSFTA-Maps/.hemttout/release/keys/uksfta_1.0.1.bikey");
+        let path = Path::new("../12ABG-Maps/.hemttout/release/keys/tag_1.0.1.bikey");
         if !path.exists() {
             return;
         }

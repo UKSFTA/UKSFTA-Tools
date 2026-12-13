@@ -16,7 +16,7 @@ use tokio::net::TcpStream;
 
 use super::known_hosts::{self, Verdict};
 use super::secret::Secret;
-use crate::error::UksftaError;
+use crate::error::TagError;
 use crate::server::config::Settings;
 use crate::server::hostkey::{self, HostKeyPolicy};
 
@@ -125,9 +125,9 @@ impl Handler {
 ///
 /// # Errors
 /// Returns `Input` when the user or host is empty or there is no `@`.
-pub fn split_destination(destination: &str) -> Result<(String, String), UksftaError> {
+pub fn split_destination(destination: &str) -> Result<(String, String), TagError> {
     let Some((user, host)) = destination.rsplit_once('@') else {
-        return Err(UksftaError::Input(format!(
+        return Err(TagError::Input(format!(
             "destination must be user@host: {destination:?}"
         )));
     };
@@ -136,7 +136,7 @@ pub fn split_destination(destination: &str) -> Result<(String, String), UksftaEr
         .and_then(|host| host.strip_suffix(']'))
         .unwrap_or(host);
     if user.is_empty() || host.is_empty() {
-        return Err(UksftaError::Input(format!(
+        return Err(TagError::Input(format!(
             "destination must be user@host: {destination:?}"
         )));
     }
@@ -148,7 +148,7 @@ pub fn split_destination(destination: &str) -> Result<(String, String), UksftaEr
 /// # Errors
 /// Returns `Input` naming the two non-interactive methods and the default
 /// path when no terminal can be opened.
-pub fn ensure_terminal() -> Result<(), UksftaError> {
+pub fn ensure_terminal() -> Result<(), TagError> {
     #[cfg(unix)]
     let opened = std::fs::OpenOptions::new()
         .read(true)
@@ -163,7 +163,7 @@ pub fn ensure_terminal() -> Result<(), UksftaError> {
     let opened: std::io::Result<std::fs::File> = Err(std::io::Error::other("no terminal"));
 
     opened.map(|_| ()).map_err(|_| {
-        UksftaError::Input(
+        TagError::Input(
             "no controlling terminal for the password prompt. Use --identity PATH, an ssh-agent identity, or the default sftp path, which still prompts."
                 .to_string(),
         )
@@ -196,14 +196,14 @@ pub fn choose_method(offered: &russh::MethodSet) -> Method {
 pub fn answer_prompts(
     response: &russh::client::KeyboardInteractiveAuthResponse,
     secret: &Secret,
-) -> Result<Vec<String>, UksftaError> {
+) -> Result<Vec<String>, TagError> {
     match response {
         russh::client::KeyboardInteractiveAuthResponse::InfoRequest { prompts, .. }
             if prompts.len() == 1 && !prompts[0].echo =>
         {
             Ok(vec![secret.expose().to_string()])
         }
-        _ => Err(UksftaError::Auth(
+        _ => Err(TagError::Auth(
             "the server asked for something other than a password".to_string(),
         )),
     }
@@ -213,21 +213,21 @@ fn method_list(set: &russh::MethodSet) -> String {
     set.iter().map(<&str>::from).collect::<Vec<_>>().join(", ")
 }
 
-fn wrong_password(settings: &Settings, result: &russh::client::AuthResult) -> UksftaError {
+fn wrong_password(settings: &Settings, result: &russh::client::AuthResult) -> TagError {
     let remaining = match result {
         russh::client::AuthResult::Failure {
             remaining_methods, ..
         } => method_list(remaining_methods),
         russh::client::AuthResult::Success => String::new(),
     };
-    UksftaError::Auth(crate::util::sanitize_for_terminal(&format!(
+    TagError::Auth(crate::util::sanitize_for_terminal(&format!(
         "authentication failed for {} (password); remaining methods: {remaining}",
         settings.destination
     )))
 }
 
-fn wrong_password_set(settings: &Settings, remaining: &russh::MethodSet) -> UksftaError {
-    UksftaError::Auth(crate::util::sanitize_for_terminal(&format!(
+fn wrong_password_set(settings: &Settings, remaining: &russh::MethodSet) -> TagError {
+    TagError::Auth(crate::util::sanitize_for_terminal(&format!(
         "authentication failed for {} (password); remaining methods: {}",
         settings.destination,
         method_list(remaining)
@@ -236,8 +236,8 @@ fn wrong_password_set(settings: &Settings, remaining: &russh::MethodSet) -> Uksf
 
 /// A transport failure, reported by its display text rather than its debug
 /// form, so no accidental structure can carry a secret.
-fn auth_error(error: russh::Error) -> UksftaError {
-    UksftaError::Input(crate::util::sanitize_for_terminal(&format!(
+fn auth_error(error: russh::Error) -> TagError {
+    TagError::Input(crate::util::sanitize_for_terminal(&format!(
         "ssh transport error: {error}"
     )))
 }
@@ -247,7 +247,7 @@ fn auth_error(error: russh::Error) -> UksftaError {
 /// # Errors
 /// Returns `Input` when the destination, the known_hosts file, the key file
 /// or the authentication fails, and names the two supported methods.
-pub async fn connect(settings: &Settings) -> Result<NativeSession, UksftaError> {
+pub async fn connect(settings: &Settings) -> Result<NativeSession, TagError> {
     connect_with(settings, None).await
 }
 
@@ -258,7 +258,7 @@ pub async fn connect(settings: &Settings) -> Result<NativeSession, UksftaError> 
 pub async fn connect_with(
     settings: &Settings,
     secret: Option<&Secret>,
-) -> Result<NativeSession, UksftaError> {
+) -> Result<NativeSession, TagError> {
     let (user, host) = split_destination(&settings.destination)?;
     let rejection = Arc::new(Mutex::new(None));
     let notice = Arc::new(Mutex::new(None));
@@ -278,13 +278,13 @@ pub async fn connect_with(
     )
     .await
     .map_err(|_| {
-        UksftaError::Input(format!(
+        TagError::Input(format!(
             "timeout connecting to {}:{}",
             settings.destination, settings.port
         ))
     })?
     .map_err(|error| {
-        UksftaError::Input(format!(
+        TagError::Input(format!(
             "cannot connect to {}:{}: {error}",
             settings.destination, settings.port
         ))
@@ -294,7 +294,7 @@ pub async fn connect_with(
     // hands its own socket to `connect_stream`, so Nagle would otherwise hold
     // each small channel window update for the peer's acknowledgement.
     enable_nodelay(&stream).map_err(|error| {
-        UksftaError::Input(format!(
+        TagError::Input(format!(
             "cannot set TCP_NODELAY on {}:{}: {error}",
             settings.destination, settings.port
         ))
@@ -305,8 +305,8 @@ pub async fn connect_with(
         .map_err(|error| {
             let reason = rejection.lock().ok().and_then(|slot| slot.clone());
             match reason {
-                Some(message) => UksftaError::Input(message),
-                None => UksftaError::Input(format!(
+                Some(message) => TagError::Input(message),
+                None => TagError::Input(format!(
                     "cannot connect to {}: {error}",
                     settings.destination
                 )),
@@ -316,7 +316,7 @@ pub async fn connect_with(
     authenticate(&mut handle, &user, settings, secret).await?;
 
     let channel = handle.channel_open_session().await.map_err(|error| {
-        UksftaError::Input(format!(
+        TagError::Input(format!(
             "cannot open an sftp channel to {}: {error}",
             settings.destination
         ))
@@ -324,12 +324,12 @@ pub async fn connect_with(
     channel
         .request_subsystem(true, "sftp")
         .await
-        .map_err(|error| UksftaError::Input(format!("cannot start the sftp subsystem: {error}")))?;
+        .map_err(|error| TagError::Input(format!("cannot start the sftp subsystem: {error}")))?;
     let stream = channel.into_stream();
     let (reader, writer) = tokio::io::split(stream);
     let sftp = Sftp::new(writer, reader, sftp_options(settings.transfer.requests))
         .await
-        .map_err(|error| UksftaError::Input(format!("cannot start the sftp client: {error}")))?;
+        .map_err(|error| TagError::Input(format!("cannot start the sftp client: {error}")))?;
 
     Ok(NativeSession {
         handle,
@@ -403,12 +403,12 @@ async fn authenticate(
     user: &str,
     settings: &Settings,
     secret: Option<&Secret>,
-) -> Result<(), UksftaError> {
+) -> Result<(), TagError> {
     let mut remaining: Option<russh::MethodSet> = None;
 
     if let Some(identity) = &settings.identity {
         let key = russh::keys::load_secret_key(identity, None).map_err(|error| {
-            UksftaError::Input(format!(
+            TagError::Input(format!(
                 "cannot read the identity {}: {error}",
                 identity.display()
             ))
@@ -502,7 +502,7 @@ async fn authenticate(
                         }
                     }
                 }
-                return Err(UksftaError::Auth(
+                return Err(TagError::Auth(
                     "the server asked for something other than a password".to_string(),
                 ));
             }
@@ -510,7 +510,7 @@ async fn authenticate(
         }
     }
 
-    Err(UksftaError::Input(format!(
+    Err(TagError::Input(format!(
         "no key file or ssh-agent identity could authenticate to {}\nUse --identity PATH with a key file, or load a key into ssh-agent. The default sftp path can still use a password prompt.",
         settings.destination
     )))
@@ -520,7 +520,7 @@ async fn authenticate(
 async fn agent_authenticate(
     handle: &mut Handle<Handler>,
     user: &str,
-) -> Result<(bool, Option<russh::MethodSet>), UksftaError> {
+) -> Result<(bool, Option<russh::MethodSet>), TagError> {
     let Ok(mut agent) = AgentClient::connect_env().await else {
         return Ok((false, None));
     };
@@ -531,7 +531,7 @@ async fn agent_authenticate(
 async fn agent_authenticate(
     handle: &mut Handle<Handler>,
     user: &str,
-) -> Result<(bool, Option<russh::MethodSet>), UksftaError> {
+) -> Result<(bool, Option<russh::MethodSet>), TagError> {
     let Ok(mut agent) = AgentClient::connect_pageant().await else {
         return Ok((false, None));
     };
@@ -542,7 +542,7 @@ async fn agent_authenticate(
 async fn agent_authenticate(
     _handle: &mut Handle<Handler>,
     _user: &str,
-) -> Result<(bool, Option<russh::MethodSet>), UksftaError> {
+) -> Result<(bool, Option<russh::MethodSet>), TagError> {
     Ok((false, None))
 }
 
@@ -550,7 +550,7 @@ async fn agent_identities<S>(
     handle: &mut Handle<Handler>,
     user: &str,
     agent: &mut AgentClient<S>,
-) -> Result<(bool, Option<russh::MethodSet>), UksftaError>
+) -> Result<(bool, Option<russh::MethodSet>), TagError>
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send,
 {
@@ -567,7 +567,7 @@ where
             handle
                 .best_supported_rsa_hash()
                 .await
-                .map_err(|error| UksftaError::Input(format!("cannot negotiate RSA: {error}")))?
+                .map_err(|error| TagError::Input(format!("cannot negotiate RSA: {error}")))?
                 .flatten()
         } else {
             None
@@ -684,7 +684,7 @@ mod tests {
     fn split_destination_refuses_a_missing_part() {
         for value in ["host", "user@", "@host", "user@[]"] {
             let error = split_destination(value).unwrap_err();
-            assert!(matches!(error, UksftaError::Input(_)), "{value:?}");
+            assert!(matches!(error, TagError::Input(_)), "{value:?}");
         }
     }
 
@@ -715,7 +715,7 @@ mod tests {
 
     #[test]
     fn the_no_method_error_names_both_supported_methods() {
-        let error = UksftaError::Input(format!(
+        let error = TagError::Input(format!(
             "no key file or ssh-agent identity could authenticate to {}",
             "user@example.com"
         ));

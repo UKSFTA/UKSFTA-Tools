@@ -10,7 +10,7 @@ use super::model::{
 use super::tree::inside;
 
 /// The PBO that a signature belongs to:
-/// `uksfta_main.pbo.uksfta_1.0.1.bisign` -> `uksfta_main.pbo`.
+/// `tag_main.pbo.tag_1.0.1.bisign` -> `tag_main.pbo`.
 pub(super) fn signature_owner(name: &str) -> Option<&str> {
     let lower = name.to_ascii_lowercase();
     if !lower.ends_with(".bisign") {

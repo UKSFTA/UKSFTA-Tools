@@ -485,9 +485,9 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "live Steam call; run with --ignored and set UKSFTA_STEAM_LIVE=1 plus STEAM_API_KEY"]
+    #[ignore = "live Steam call; run with --ignored and set TAG_STEAM_LIVE=1 plus STEAM_API_KEY"]
     fn live_search_returns_ranked_results() {
-        if std::env::var("UKSFTA_STEAM_LIVE").ok().as_deref() != Some("1") {
+        if std::env::var("TAG_STEAM_LIVE").ok().as_deref() != Some("1") {
             return;
         }
         let search = LiveKeyedSearch::from_env().expect("STEAM_API_KEY must be set");

@@ -3,7 +3,7 @@
 # each one runs against the binary that is about to be tagged, not a fixture
 # in isolation.
 #
-#   scripts/release-check.sh <path to uksfta> [pack repository ...]
+#   scripts/release-check.sh <path to tag> [pack repository ...]
 #
 # Exit status is the number of failed checks.
 set -u
@@ -24,13 +24,13 @@ fi
 pass "binary runs: $("$BIN" --version)"
 
 for repo in "${REPOS[@]:-}"; do
-  if [ ! -f "$repo/.uksfta/server.toml" ]; then
+  if [ ! -f "$repo/.tag/server.toml" ]; then
     continue
   fi
 
   # A dry run may exit 1: server is also a verifier, and differences are a
   # failed check. Anything above that is an input or environment failure.
-  ( cd "$repo" && timeout 180 "$BIN" server --config .uksfta/server.toml --dry-run ) >"$LOG" 2>&1
+  ( cd "$repo" && timeout 180 "$BIN" server --config .tag/server.toml --dry-run ) >"$LOG" 2>&1
   rc=$?
   if [ "$rc" -le 1 ]; then
     pass "dry run exits 0 or 1: $repo (exit $rc)"
@@ -54,7 +54,7 @@ for repo in "${REPOS[@]:-}"; do
   fi
 
   # No key and no agent here. The probe must warn and leave the run alone.
-  ( cd "$repo" && timeout 180 "$BIN" server --config .uksfta/server.toml --dry-run --probe ) >"$LOG" 2>&1
+  ( cd "$repo" && timeout 180 "$BIN" server --config .tag/server.toml --dry-run --probe ) >"$LOG" 2>&1
   rc=$?
   if [ "$rc" -le 1 ]; then
     pass "probe without credentials does not fail the run: $repo (exit $rc)"
