@@ -1,5 +1,5 @@
 //! CLI-level password cases. They need the Docker fixtures and
-//! `UKSFTA_SFTP_LIVE=1`, and the correct-password case needs `script`.
+//! `TAG_SFTP_LIVE=1`, and the correct-password case needs `script`.
 #![cfg(unix)]
 
 mod common;
@@ -11,13 +11,13 @@ use std::time::Duration;
 
 use assert_cmd::cargo::cargo_bin;
 
-const ROOT: &str = "/home/uksfta/upload";
+const ROOT: &str = "/home/tag/upload";
 const PACK_ID: &str = "3662499431";
 const SIZE: u64 = 2 * 1024 * 1024;
 
 fn live() -> bool {
-    if std::env::var("UKSFTA_SFTP_LIVE").ok().as_deref() != Some("1") {
-        eprintln!("skipped: set UKSFTA_SFTP_LIVE=1 and start the fixture");
+    if std::env::var("TAG_SFTP_LIVE").ok().as_deref() != Some("1") {
+        eprintln!("skipped: set TAG_SFTP_LIVE=1 and start the fixture");
         return false;
     }
     true
@@ -66,7 +66,7 @@ fn compose(args: &[&str]) -> Output {
 }
 
 fn remote(service: &str, args: &[&str]) -> Output {
-    let mut full = vec!["exec", "-T", "--user", "uksfta", service];
+    let mut full = vec!["exec", "-T", "--user", "tag", service];
     full.extend_from_slice(args);
     compose(&full)
 }
@@ -104,7 +104,7 @@ fn failed_password_count(service: &str) -> usize {
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
     );
-    text.matches("Failed password for uksfta").count()
+    text.matches("Failed password for tag").count()
 }
 
 struct Setup {
@@ -159,19 +159,19 @@ impl Setup {
     }
 
     fn command(&self) -> Command {
-        let mut command = Command::new(cargo_bin("uksfta"));
+        let mut command = Command::new(cargo_bin("tag"));
         command
             .current_dir(self.repo.path())
             .env_remove("SSH_AUTH_SOCK")
             .env("HOME", self.repo.path())
-            .env("UKSFTA_NO_UPDATE_CHECK", "1")
+            .env("TAG_NO_UPDATE_CHECK", "1")
             .args([
                 "server",
                 "--upload",
                 "--segmented",
                 "--password-prompt",
                 "--destination",
-                "uksfta@127.0.0.1",
+                "tag@127.0.0.1",
                 "--port",
                 &self.port.to_string(),
                 "--root",
@@ -225,7 +225,7 @@ fn run_pty(command: &Command, native: &str, system: &str) -> (Option<i32>, Strin
         .args(["-qec", &script_line, "/dev/null"])
         .current_dir(command.get_current_dir().expect("a working directory"))
         .env_remove("SSH_AUTH_SOCK")
-        .env("UKSFTA_NO_UPDATE_CHECK", "1");
+        .env("TAG_NO_UPDATE_CHECK", "1");
     if let Some(home) = home {
         script.env("HOME", home);
     }
@@ -272,7 +272,7 @@ fn run_pty(command: &Command, native: &str, system: &str) -> (Option<i32>, Strin
 /// Every file under the state directory, as text.
 fn state_text(repo: &Path) -> String {
     let mut text = String::new();
-    let mut stack = vec![repo.join(".uksfta")];
+    let mut stack = vec![repo.join(".tag")];
     while let Some(dir) = stack.pop() {
         let Ok(entries) = std::fs::read_dir(&dir) else {
             continue;
@@ -290,7 +290,7 @@ fn state_text(repo: &Path) -> String {
 }
 
 #[test]
-#[ignore = "needs the Docker password fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker password fixture and TAG_SFTP_LIVE=1"]
 fn the_correct_password_uploads_over_a_pty() {
     if !live() {
         return;
@@ -317,12 +317,12 @@ fn the_correct_password_uploads_over_a_pty() {
     );
     assert!(
         !state_text(setup.repo.path()).contains(&password),
-        "the password reached .uksfta/"
+        "the password reached .tag/"
     );
 }
 
 #[test]
-#[ignore = "needs the Docker password fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker password fixture and TAG_SFTP_LIVE=1"]
 fn a_password_prompt_probes_once_and_publishes() {
     if !live() {
         return;
@@ -366,7 +366,7 @@ fn a_password_prompt_probes_once_and_publishes() {
 }
 
 #[test]
-#[ignore = "needs the Docker password fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker password fixture and TAG_SFTP_LIVE=1"]
 fn the_keyboard_interactive_fixture_uploads_over_a_pty() {
     if !live() {
         return;
@@ -391,7 +391,7 @@ fn the_keyboard_interactive_fixture_uploads_over_a_pty() {
 }
 
 #[test]
-#[ignore = "needs the Docker password fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker password fixture and TAG_SFTP_LIVE=1"]
 fn a_wrong_password_exits_two_and_publishes_nothing() {
     if !live() {
         return;
@@ -429,7 +429,7 @@ fn a_wrong_password_exits_two_and_publishes_nothing() {
 }
 
 #[test]
-#[ignore = "needs the Docker password fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker password fixture and TAG_SFTP_LIVE=1"]
 fn an_empty_password_exits_two_and_publishes_nothing() {
     if !live() {
         return;
@@ -460,7 +460,7 @@ fn an_empty_password_exits_two_and_publishes_nothing() {
 }
 
 #[test]
-#[ignore = "needs the Docker password fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker password fixture and TAG_SFTP_LIVE=1"]
 fn the_password_prompt_refuses_without_a_terminal() {
     if !live() {
         return;
@@ -472,11 +472,11 @@ fn the_password_prompt_refuses_without_a_terminal() {
 
     let output = Command::new("setsid")
         .arg("-w")
-        .arg(cargo_bin("uksfta"))
+        .arg(cargo_bin("tag"))
         .args(setup.command().get_args())
         .current_dir(setup.repo.path())
         .env_remove("SSH_AUTH_SOCK")
-        .env("UKSFTA_NO_UPDATE_CHECK", "1")
+        .env("TAG_NO_UPDATE_CHECK", "1")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

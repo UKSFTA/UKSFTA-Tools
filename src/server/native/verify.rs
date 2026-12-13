@@ -11,7 +11,7 @@ use tokio::io::{AsyncSeekExt, SeekFrom};
 
 use super::connect;
 use super::fanout;
-use crate::error::UksftaError;
+use crate::error::TagError;
 use crate::server::config::Settings;
 
 /// The buffer one read-back request uses. It is deliberately not the
@@ -32,7 +32,7 @@ pub async fn hash_remote(
     path: &str,
     expected_len: u64,
     buffer: u32,
-) -> Result<String, UksftaError> {
+) -> Result<String, TagError> {
     hash(sftp, path, expected_len, buffer).await
 }
 
@@ -46,7 +46,7 @@ pub async fn hash_remote_prefix(
     path: &str,
     len: u64,
     buffer: u32,
-) -> Result<String, UksftaError> {
+) -> Result<String, TagError> {
     hash(sftp, path, len, buffer).await
 }
 
@@ -67,7 +67,7 @@ pub struct StreamedHashes {
 pub fn stream_hashes(
     settings: &Settings,
     paths: &[(String, u64)],
-) -> Result<StreamedHashes, UksftaError> {
+) -> Result<StreamedHashes, TagError> {
     if paths.is_empty() {
         return Ok(StreamedHashes::default());
     }
@@ -75,7 +75,7 @@ pub fn stream_hashes(
         .worker_threads(2)
         .enable_all()
         .build()
-        .map_err(UksftaError::Io)?;
+        .map_err(TagError::Io)?;
     runtime.block_on(async {
         let session = connect::connect(settings).await?;
         let mut digests = Vec::with_capacity(paths.len());
@@ -90,11 +90,11 @@ pub fn stream_hashes(
     })
 }
 
-async fn hash(sftp: &Sftp, path: &str, len: u64, buffer: u32) -> Result<String, UksftaError> {
+async fn hash(sftp: &Sftp, path: &str, len: u64, buffer: u32) -> Result<String, TagError> {
     let file = sftp
         .open(path)
         .await
-        .map_err(|error| UksftaError::Input(format!("cannot read {path}: {error}")))?;
+        .map_err(|error| TagError::Input(format!("cannot read {path}: {error}")))?;
     let readers = Reader::remote_set(file, READBACK_PIPELINE, buffer);
     let hasher = read_into_hasher(readers, path, len, buffer).await?;
 
@@ -112,7 +112,7 @@ async fn read_into_hasher(
     path: &str,
     len: u64,
     buffer: u32,
-) -> Result<Sha256, UksftaError> {
+) -> Result<Sha256, TagError> {
     let want_max = buffer.max(4096);
     let mut hasher = Sha256::new();
     let mut offset = 0u64;
@@ -185,7 +185,7 @@ impl Reader {
         start: u64,
         want: u32,
         total: u64,
-    ) -> Result<BytesMut, UksftaError> {
+    ) -> Result<BytesMut, TagError> {
         let mut buffer = std::mem::take(&mut self.spare);
         if buffer.capacity() < usize::try_from(want).unwrap_or(0) {
             buffer = BytesMut::with_capacity(usize::try_from(want).unwrap_or(4096));
@@ -197,11 +197,11 @@ impl Reader {
                 // not by the bytes returned, so the offset is set explicitly.
                 file.seek(SeekFrom::Start(start))
                     .await
-                    .map_err(|error| UksftaError::Input(format!("cannot read {path}: {error}")))?;
+                    .map_err(|error| TagError::Input(format!("cannot read {path}: {error}")))?;
                 let Some(data) = file
                     .read(want, buffer)
                     .await
-                    .map_err(|error| UksftaError::Input(format!("cannot read {path}: {error}")))?
+                    .map_err(|error| TagError::Input(format!("cannot read {path}: {error}")))?
                 else {
                     return Err(short(path, start, total));
                 };
@@ -215,14 +215,14 @@ impl Reader {
                 use std::io::{Read, Seek, SeekFrom as LocalStart};
 
                 file.seek(LocalStart::Start(start))
-                    .map_err(|error| UksftaError::Input(format!("cannot read {path}: {error}")))?;
+                    .map_err(|error| TagError::Input(format!("cannot read {path}: {error}")))?;
                 let mut buffer = buffer;
                 buffer.resize(usize::try_from(want).unwrap_or(0), 0);
                 let mut filled = 0;
                 while filled < buffer.len() {
-                    let read = file.read(&mut buffer[filled..]).map_err(|error| {
-                        UksftaError::Input(format!("cannot read {path}: {error}"))
-                    })?;
+                    let read = file
+                        .read(&mut buffer[filled..])
+                        .map_err(|error| TagError::Input(format!("cannot read {path}: {error}")))?;
                     if read == 0 {
                         return Err(short(path, start, total));
                     }
@@ -242,8 +242,8 @@ impl Reader {
     }
 }
 
-fn short(path: &str, held: u64, total: u64) -> UksftaError {
-    UksftaError::Input(format!(
+fn short(path: &str, held: u64, total: u64) -> TagError {
+    TagError::Input(format!(
         "the server holds {held} bytes of {path}, expected {total}"
     ))
 }
@@ -252,21 +252,21 @@ fn short(path: &str, held: u64, total: u64) -> UksftaError {
 ///
 /// # Errors
 /// Returns `Input` when the file cannot be read or is shorter than `len`.
-pub fn hash_local_prefix(path: &Path, len: u64) -> Result<String, UksftaError> {
+pub fn hash_local_prefix(path: &Path, len: u64) -> Result<String, TagError> {
     use std::io::Read;
 
     let mut file = std::fs::File::open(path)
-        .map_err(|error| UksftaError::Input(format!("cannot read {}: {error}", path.display())))?;
+        .map_err(|error| TagError::Input(format!("cannot read {}: {error}", path.display())))?;
     let mut hasher = Sha256::new();
     let mut buffer = vec![0u8; 64 * 1024];
     let mut left = len;
     while left > 0 {
         let want = usize::try_from(left.min(buffer.len() as u64)).unwrap_or(buffer.len());
-        let read = file.read(&mut buffer[..want]).map_err(|error| {
-            UksftaError::Input(format!("cannot read {}: {error}", path.display()))
-        })?;
+        let read = file
+            .read(&mut buffer[..want])
+            .map_err(|error| TagError::Input(format!("cannot read {}: {error}", path.display())))?;
         if read == 0 {
-            return Err(UksftaError::Input(format!(
+            return Err(TagError::Input(format!(
                 "the local file ended early: {}",
                 path.display()
             )));

@@ -2,17 +2,13 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use super::plan::SyncPlan;
-use crate::error::UksftaError;
+use crate::error::TagError;
 use crate::modlist::{generate_modlist, print_dep_tree};
 use crate::util::workshop_url;
 
 /// Warn about mods absent from the cache, print their dependency trees,
 /// and generate the launcher modlist. No network access happens here.
-pub fn report_missing(
-    plan: &SyncPlan,
-    modlist: bool,
-    modlist_path: &Path,
-) -> Result<(), UksftaError> {
+pub fn report_missing(plan: &SyncPlan, modlist: bool, modlist_path: &Path) -> Result<(), TagError> {
     let missing_from_cache = &plan.missing_from_cache;
 
     for (id, name) in missing_from_cache {

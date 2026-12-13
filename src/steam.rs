@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 
-use crate::error::UksftaError;
+use crate::error::TagError;
 use crate::util::{extract_quoted, extract_quoted_tokens};
 use crate::workshop_api::{build_client, fetch_published_file_details};
 
@@ -171,11 +171,11 @@ fn steam_registry_path() -> Option<PathBuf> {
     })
 }
 
-/// The Steam root to use. `UKSFTA_STEAM_ROOT` names one explicitly, which
+/// The Steam root to use. `TAG_STEAM_ROOT` names one explicitly, which
 /// covers a portable install and lets a test point at a fixture: the
 /// platform home lookup cannot be redirected on Windows.
 fn steam_root() -> Option<PathBuf> {
-    if let Some(root) = std::env::var_os("UKSFTA_STEAM_ROOT") {
+    if let Some(root) = std::env::var_os("TAG_STEAM_ROOT") {
         let root = PathBuf::from(root);
         if root.join("steamapps").exists() {
             return Some(root);
@@ -335,7 +335,7 @@ pub fn fetch_workshop_sizes(ids: &[String]) -> HashMap<String, u64> {
             }
         }
         Err(e) => {
-            let label = if matches!(e, UksftaError::Parse(_)) {
+            let label = if matches!(e, TagError::Parse(_)) {
                 "failed to parse Workshop size response"
             } else {
                 "failed to fetch Workshop sizes"

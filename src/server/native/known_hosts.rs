@@ -16,7 +16,7 @@ use russh::keys::known_hosts::{check_known_hosts_path, known_host_keys_path};
 use russh::keys::Error as KeyError;
 use russh::keys::PublicKey;
 
-use crate::error::UksftaError;
+use crate::error::TagError;
 
 /// The result of checking one server key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,7 +39,7 @@ pub fn host_token(host: &str, port: u16) -> String {
 ///
 /// # Errors
 /// Returns `Input` when the file cannot be read or a key line cannot parse.
-pub fn check(path: &Path, host: &str, port: u16, key: &PublicKey) -> Result<Verdict, UksftaError> {
+pub fn check(path: &Path, host: &str, port: u16, key: &PublicKey) -> Result<Verdict, TagError> {
     match check_known_hosts_path(host, port, key, path) {
         Ok(true) => return Ok(Verdict::Known),
         Ok(false) => {}
@@ -95,7 +95,7 @@ pub fn check(path: &Path, host: &str, port: u16, key: &PublicKey) -> Result<Verd
 ///
 /// # Errors
 /// Returns `Input` naming the file and line.
-pub fn refuse_markers(path: &Path, host: &str, port: u16) -> Result<(), UksftaError> {
+pub fn refuse_markers(path: &Path, host: &str, port: u16) -> Result<(), TagError> {
     let token = host_token(host, port).to_ascii_lowercase();
     for (index, line) in read_lines(path)?.iter().enumerate() {
         let line = line.trim();
@@ -117,7 +117,7 @@ pub fn refuse_markers(path: &Path, host: &str, port: u16) -> Result<(), UksftaEr
             .split(',')
             .any(|pattern| pattern.trim_start_matches('!').starts_with("|1|"))
         {
-            return Err(UksftaError::Input(format!(
+            return Err(TagError::Input(format!(
                 "{}:{number}: {marker} uses a hashed host pattern, which cannot be evaluated; use a plain host entry",
                 path.display()
             )));
@@ -130,7 +130,7 @@ pub fn refuse_markers(path: &Path, host: &str, port: u16) -> Result<(), UksftaEr
         } else {
             "@cert-authority is refused; pin the host key with a plain entry"
         };
-        return Err(UksftaError::Input(format!(
+        return Err(TagError::Input(format!(
             "{}:{number}: {reason}",
             path.display()
         )));
@@ -142,14 +142,14 @@ pub fn refuse_markers(path: &Path, host: &str, port: u16) -> Result<(), UksftaEr
 ///
 /// # Errors
 /// Returns `Input` when the key cannot render or the file cannot be written.
-pub fn append(path: &Path, host: &str, port: u16, key: &PublicKey) -> Result<(), UksftaError> {
+pub fn append(path: &Path, host: &str, port: u16, key: &PublicKey) -> Result<(), TagError> {
     let token = host_token(host, port);
     let key_text = key
         .to_openssh()
-        .map_err(|error| UksftaError::Input(format!("cannot render the host key: {error}")))?;
+        .map_err(|error| TagError::Input(format!("cannot render the host key: {error}")))?;
     let entry = format!("{token} {key_text}\n");
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(UksftaError::Io)?;
+        fs::create_dir_all(parent).map_err(TagError::Io)?;
     }
 
     let file = OpenOptions::new()
@@ -157,27 +157,25 @@ pub fn append(path: &Path, host: &str, port: u16, key: &PublicKey) -> Result<(),
         .append(true)
         .create(true)
         .open(path)
-        .map_err(UksftaError::Io)?;
-    file.lock().map_err(UksftaError::Io)?;
+        .map_err(TagError::Io)?;
+    file.lock().map_err(TagError::Io)?;
 
     let mut existing = String::new();
     (&file)
         .read_to_string(&mut existing)
-        .map_err(UksftaError::Io)?;
+        .map_err(TagError::Io)?;
     if !existing.lines().any(|line| line.trim() == entry.trim()) {
         let mut writer = &file;
         if !existing.is_empty() && !existing.ends_with('\n') {
-            writer.write_all(b"\n").map_err(UksftaError::Io)?;
+            writer.write_all(b"\n").map_err(TagError::Io)?;
         }
-        writer
-            .write_all(entry.as_bytes())
-            .map_err(UksftaError::Io)?;
+        writer.write_all(entry.as_bytes()).map_err(TagError::Io)?;
     }
-    file.sync_all().map_err(UksftaError::Io)?;
+    file.sync_all().map_err(TagError::Io)?;
     Ok(())
 }
 
-fn read_lines(path: &Path) -> Result<Vec<String>, UksftaError> {
+fn read_lines(path: &Path) -> Result<Vec<String>, TagError> {
     match fs::read_to_string(path) {
         Ok(text) => Ok(text.lines().map(str::to_string).collect()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
@@ -185,8 +183,8 @@ fn read_lines(path: &Path) -> Result<Vec<String>, UksftaError> {
     }
 }
 
-fn read_error(path: &Path, detail: &str) -> UksftaError {
-    UksftaError::Input(format!("cannot read {}: {detail}", path.display()))
+fn read_error(path: &Path, detail: &str) -> TagError {
+    TagError::Input(format!("cannot read {}: {detail}", path.display()))
 }
 
 /// A comma-separated pattern matches when any positive entry matches and no

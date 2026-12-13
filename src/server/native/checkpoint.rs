@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 
 use super::verify;
 use super::writer::plan_temp_name;
-use crate::error::UksftaError;
+use crate::error::TagError;
 use crate::server::config::{SegmentResume, Settings};
 use crate::server::report::UploadUnit;
 
@@ -54,7 +54,7 @@ pub struct IdentityJob {
     size: u64,
     mtime: i64,
     result: tokio::sync::OnceCell<LocalIdentity>,
-    hash: tokio::sync::Mutex<Option<tokio::task::JoinHandle<Result<String, UksftaError>>>>,
+    hash: tokio::sync::Mutex<Option<tokio::task::JoinHandle<Result<String, TagError>>>>,
 }
 
 impl IdentityJob {
@@ -62,12 +62,12 @@ impl IdentityJob {
     ///
     /// # Errors
     /// Returns `Input` when the file cannot be read.
-    pub fn start(path: &Path) -> Result<Self, UksftaError> {
+    pub fn start(path: &Path) -> Result<Self, TagError> {
         let (size, mtime) = metadata_of(path)?;
         let owned = path.to_path_buf();
         let hash = tokio::task::spawn_blocking(move || {
             crate::util::file_sha256_with_buffer(&owned, crate::util::HASH_BUFFER_LARGE)
-                .ok_or_else(|| UksftaError::Input(format!("cannot hash {}", owned.display())))
+                .ok_or_else(|| TagError::Input(format!("cannot hash {}", owned.display())))
         });
         Ok(Self {
             size,
@@ -92,14 +92,14 @@ impl IdentityJob {
     ///
     /// # Errors
     /// Returns `Input` when the file cannot be hashed.
-    pub async fn finish(&self) -> Result<LocalIdentity, UksftaError> {
+    pub async fn finish(&self) -> Result<LocalIdentity, TagError> {
         self.result
             .get_or_try_init(|| async {
                 let handle = self.hash.lock().await.take().ok_or_else(|| {
-                    UksftaError::Input("the local hash was already taken".to_string())
+                    TagError::Input("the local hash was already taken".to_string())
                 })?;
                 let sha256 = handle.await.map_err(|error| {
-                    UksftaError::Input(format!("the local hash task stopped: {error}"))
+                    TagError::Input(format!("the local hash task stopped: {error}"))
                 })??;
                 Ok(LocalIdentity {
                     size: self.size,
@@ -113,9 +113,9 @@ impl IdentityJob {
 }
 
 /// The size and modification time of the local file.
-fn metadata_of(path: &Path) -> Result<(u64, i64), UksftaError> {
+fn metadata_of(path: &Path) -> Result<(u64, i64), TagError> {
     let metadata = fs::metadata(path)
-        .map_err(|error| UksftaError::Input(format!("cannot read {}: {error}", path.display())))?;
+        .map_err(|error| TagError::Input(format!("cannot read {}: {error}", path.display())))?;
     let mtime = metadata
         .modified()
         .ok()
@@ -130,7 +130,7 @@ pub fn path_for(state_root: &Path, pack_id: &str, remote: &str) -> PathBuf {
     let digest = hex(&Sha256::digest(remote.as_bytes()));
     let short: String = digest.chars().take(16).collect();
     state_root
-        .join(".uksfta")
+        .join(".tag")
         .join("upload")
         .join(pack_id)
         .join(format!("{short}.json"))
@@ -195,12 +195,12 @@ impl Writer {
     /// # Errors
     /// Returns `Input` when the path has no directory, or `Io` when the
     /// directory or the thread cannot be made.
-    pub fn new(path: &Path) -> Result<Self, UksftaError> {
+    pub fn new(path: &Path) -> Result<Self, TagError> {
         let parent = path
             .parent()
-            .ok_or_else(|| UksftaError::Input(format!("no directory for {}", path.display())))?
+            .ok_or_else(|| TagError::Input(format!("no directory for {}", path.display())))?
             .to_path_buf();
-        fs::create_dir_all(&parent).map_err(UksftaError::Io)?;
+        fs::create_dir_all(&parent).map_err(TagError::Io)?;
         let temp = temp_path(path);
         let inner = Arc::new(Inner {
             queue: Mutex::new(Queue {
@@ -216,9 +216,9 @@ impl Writer {
         let worker = Arc::clone(&inner);
         let owned = path.to_path_buf();
         let thread = std::thread::Builder::new()
-            .name("uksfta-checkpoint".to_string())
+            .name("tag-checkpoint".to_string())
             .spawn(move || run(&worker, &owned, &temp, &parent))
-            .map_err(UksftaError::Io)?;
+            .map_err(TagError::Io)?;
         Ok(Self {
             inner,
             thread: Some(thread),
@@ -350,15 +350,15 @@ fn write_durable(
     temp: &Path,
     parent: &Path,
     checkpoint: &Checkpoint,
-) -> Result<(), UksftaError> {
+) -> Result<(), TagError> {
     let text = serde_json::to_string(checkpoint)
-        .map_err(|error| UksftaError::Input(format!("cannot encode the checkpoint: {error}")))?;
+        .map_err(|error| TagError::Input(format!("cannot encode the checkpoint: {error}")))?;
     {
-        let mut file = fs::File::create(temp).map_err(UksftaError::Io)?;
-        file.write_all(text.as_bytes()).map_err(UksftaError::Io)?;
-        file.sync_all().map_err(UksftaError::Io)?;
+        let mut file = fs::File::create(temp).map_err(TagError::Io)?;
+        file.write_all(text.as_bytes()).map_err(TagError::Io)?;
+        file.sync_all().map_err(TagError::Io)?;
     }
-    fs::rename(temp, path).map_err(UksftaError::Io)?;
+    fs::rename(temp, path).map_err(TagError::Io)?;
     if let Ok(directory) = fs::File::open(parent) {
         let _ = directory.sync_all();
     }
@@ -459,7 +459,7 @@ pub async fn decide(
     unit: &UploadUnit,
     settings: &Settings,
     identity: &IdentityJob,
-) -> Result<(Start, String), UksftaError> {
+) -> Result<(Start, String), TagError> {
     let temp = plan_temp_name(&unit.remote);
     let path = path_for(state_root, pack_id, &unit.remote);
     let name = remote_name(&unit.remote);
@@ -760,7 +760,7 @@ mod tests {
             "3662499431",
             "/srv/arma/@1/addons/big.pbo",
         );
-        assert!(path.starts_with("/repo/.uksfta/upload/3662499431/"));
+        assert!(path.starts_with("/repo/.tag/upload/3662499431/"));
         let name = path.file_stem().unwrap().to_string_lossy().into_owned();
         assert_eq!(name.len(), 16, "{name}");
         assert!(name.chars().all(|c| c.is_ascii_hexdigit()), "{name}");

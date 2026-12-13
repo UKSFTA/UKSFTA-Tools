@@ -4,7 +4,7 @@
 /// `Check` failures exit 1. Everything else is an input or environment
 /// failure and exits 2, matching clap's usage-error code.
 #[derive(Debug, thiserror::Error)]
-pub enum UksftaError {
+pub enum TagError {
     /// Missing or unreadable required input.
     #[error("{0}")]
     Input(String),
@@ -26,15 +26,15 @@ pub enum UksftaError {
     Io(#[from] std::io::Error),
 }
 
-impl UksftaError {
+impl TagError {
     pub fn exit_code(&self) -> i32 {
         match self {
-            UksftaError::Check(_) => 1,
-            UksftaError::Input(_)
-            | UksftaError::Parse(_)
-            | UksftaError::Auth(_)
-            | UksftaError::Locked(_)
-            | UksftaError::Io(_) => 2,
+            TagError::Check(_) => 1,
+            TagError::Input(_)
+            | TagError::Parse(_)
+            | TagError::Auth(_)
+            | TagError::Locked(_)
+            | TagError::Io(_) => 2,
         }
     }
 }

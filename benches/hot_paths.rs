@@ -27,7 +27,7 @@ fn main() {
 fn sample_file() -> &'static Path {
     static PATH: OnceLock<PathBuf> = OnceLock::new();
     PATH.get_or_init(|| {
-        let path = std::env::temp_dir().join("uksfta-bench-64mib.bin");
+        let path = std::env::temp_dir().join("tag-bench-64mib.bin");
         let needs_write = match std::fs::metadata(&path) {
             Ok(meta) => meta.len() != (64 << 20),
             Err(_) => true,

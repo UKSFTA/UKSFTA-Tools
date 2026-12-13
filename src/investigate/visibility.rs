@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use crate::error::UksftaError;
+use crate::error::TagError;
 use crate::investigate::http::{Http, HttpError, LiveHttp};
 use crate::origin::ResolvedOrigin;
 use crate::util::{sanitize_for_terminal, workshop_url};
@@ -67,7 +67,7 @@ pub(crate) fn check_workshop_visibility(results: &[(String, PathBuf, Option<Reso
     let details = match fetch_published_file_details(&ids, &client) {
         Ok(details) => details,
         Err(e) => {
-            if matches!(e, UksftaError::Parse(_)) {
+            if matches!(e, TagError::Parse(_)) {
                 eprintln!("Error parsing API response: {}", e);
             } else {
                 eprintln!("Error calling Steam API: {}", e);
@@ -263,17 +263,17 @@ mod tests {
 
     #[test]
     fn a_rendered_title_means_the_page_is_public() {
-        let body = r#"<div class="workshopItemTitle">UKSF Client side</div>"#;
+        let body = r#"<div class="workshopItemTitle">TAG UK Client side</div>"#;
         assert_eq!(
             parse_item_page(body),
             PageVerdict::Visible {
-                title: "UKSF Client side".to_string()
+                title: "TAG UK Client side".to_string()
             }
         );
         assert_eq!(
             fetch(Ok(body)),
             PageVerdict::Visible {
-                title: "UKSF Client side".to_string()
+                title: "TAG UK Client side".to_string()
             }
         );
     }
@@ -281,11 +281,11 @@ mod tests {
     #[test]
     fn a_title_with_markup_and_entities_is_cleaned() {
         let body =
-            r#"<div class="workshopItemTitle workShopContentTitle"><b>UKSF</b> &amp; Co</div>"#;
+            r#"<div class="workshopItemTitle workShopContentTitle"><b>TAG UK</b> &amp; Co</div>"#;
         assert_eq!(
             parse_item_page(body),
             PageVerdict::Visible {
-                title: "UKSF & Co".to_string()
+                title: "TAG UK & Co".to_string()
             }
         );
     }
@@ -300,7 +300,7 @@ mod tests {
 
     #[test]
     fn a_removal_notice_wins_over_the_rendered_title() {
-        let body = r#"<div class="workshopItemTitle">UKSF Client side</div>
+        let body = r#"<div class="workshopItemTitle">TAG UK Client side</div>
             This item has been removed from the community because it violates
             Steam Community &amp; Content Guidelines. It is only visible to you."#;
         assert_eq!(parse_item_page(body), PageVerdict::Removed);

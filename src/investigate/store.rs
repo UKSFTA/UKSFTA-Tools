@@ -18,7 +18,7 @@ use super::plan::QueryKind;
 use super::r#match::{Resolution, ResolutionStatus};
 use super::resolve::{PboResolution, QueryAttempt, SeenItem};
 use crate::atomic::write_atomic;
-use crate::error::UksftaError;
+use crate::error::TagError;
 
 /// Shape of the file. A bump discards old data instead of converting it:
 /// a v1 record outlived the ranking that produced it.
@@ -215,7 +215,7 @@ impl ResolutionRecord {
 
 /// The store lives beside the other command caches.
 pub(crate) fn store_path() -> PathBuf {
-    Path::new(".uksfta").join("identities.json")
+    Path::new(".tag").join("identities.json")
 }
 
 /// Read the store. A missing file is an empty store. A file from another
@@ -239,13 +239,13 @@ pub(crate) fn load_store(path: &Path) -> IdentityStore {
     }
 }
 
-/// Write the store through the atomic rename, creating `.uksfta/` first.
-pub(crate) fn save_store(path: &Path, store: &IdentityStore) -> Result<(), UksftaError> {
+/// Write the store through the atomic rename, creating `.tag/` first.
+pub(crate) fn save_store(path: &Path, store: &IdentityStore) -> Result<(), TagError> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }
     let json = serde_json::to_vec_pretty(store)
-        .map_err(|error| UksftaError::Parse(format!("identity store: {error}")))?;
+        .map_err(|error| TagError::Parse(format!("identity store: {error}")))?;
     write_atomic(path, &json)
 }
 
@@ -518,7 +518,7 @@ mod tests {
     }
 
     fn temp_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("uksfta-store-{}-{name}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tag-store-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -675,7 +675,7 @@ mod tests {
     #[test]
     fn store_missing_file_is_empty() {
         let dir = temp_dir("missing");
-        let path = dir.join(".uksfta").join("identities.json");
+        let path = dir.join(".tag").join("identities.json");
 
         let store = load_store(&path);
 

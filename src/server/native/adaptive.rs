@@ -4,7 +4,7 @@
 //! the tracker returns the next action, so the policy can be tested without
 //! a server or a clock.
 
-use crate::error::UksftaError;
+use crate::error::TagError;
 
 /// A rate must improve by this factor to raise the limit.
 const RISE: f64 = 1.10;
@@ -104,7 +104,7 @@ impl Tracker {
 
 /// True when the error says the server refused another channel or ran out of
 /// sessions.
-pub fn is_session_limit(error: &UksftaError) -> bool {
+pub fn is_session_limit(error: &TagError) -> bool {
     let text = error.to_string().to_lowercase();
     [
         "channel",
@@ -220,9 +220,9 @@ mod tests {
 
     #[test]
     fn a_channel_error_reads_as_a_session_limit() {
-        let refused = UksftaError::Input("ssh: channel open failed".to_string());
+        let refused = TagError::Input("ssh: channel open failed".to_string());
         assert!(is_session_limit(&refused));
-        let missing = UksftaError::Input("no such file".to_string());
+        let missing = TagError::Input("no such file".to_string());
         assert!(!is_session_limit(&missing));
     }
 }

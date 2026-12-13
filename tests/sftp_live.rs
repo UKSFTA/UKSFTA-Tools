@@ -1,6 +1,6 @@
 //! CLI-level live tests: kill-and-resume, corruption refusal, orphan cleanup
 //! and no publish on failure. They are `#[ignore]` and need the Docker
-//! fixture plus `UKSFTA_SFTP_LIVE=1`.
+//! fixture plus `TAG_SFTP_LIVE=1`.
 #![cfg(unix)]
 
 mod common;
@@ -18,11 +18,11 @@ const DEEP_PACK: &str = "3662499433";
 /// The size of the test PBO. Large enough that a kill lands mid-transfer.
 const SIZE: u64 = 80 * 1024 * 1024;
 /// The remote root the fixture serves.
-const ROOT: &str = "/home/uksfta/upload";
+const ROOT: &str = "/home/tag/upload";
 
 fn live() -> bool {
-    if std::env::var("UKSFTA_SFTP_LIVE").ok().as_deref() != Some("1") {
-        eprintln!("skipped: set UKSFTA_SFTP_LIVE=1 and start the fixture");
+    if std::env::var("TAG_SFTP_LIVE").ok().as_deref() != Some("1") {
+        eprintln!("skipped: set TAG_SFTP_LIVE=1 and start the fixture");
         return false;
     }
     true
@@ -101,7 +101,7 @@ impl Setup {
             repo,
             pbo,
             remote_pbo: format!("{remote_dir}/{name}"),
-            remote_temp: format!("{remote_dir}/{name}.uksfta-part"),
+            remote_temp: format!("{remote_dir}/{name}.tag-part"),
             remote_dir,
             known_hosts,
             host: host.to_string(),
@@ -120,7 +120,7 @@ impl Setup {
     }
 
     fn command_on(&self, segmented: bool, extra: &[&str]) -> Command {
-        let mut command = Command::new(cargo_bin("uksfta"));
+        let mut command = Command::new(cargo_bin("tag"));
         command
             .current_dir(self.repo.path())
             .args(["server", "--upload"]);
@@ -130,7 +130,7 @@ impl Setup {
         command
             .args([
                 "--destination",
-                &format!("uksfta@{}", self.host),
+                &format!("tag@{}", self.host),
                 "--port",
                 &self.port.to_string(),
                 "--root",
@@ -168,12 +168,12 @@ impl Setup {
 
     /// A deep verification of the same fixture. It never uploads.
     fn deep(&self) -> Output {
-        let mut command = Command::new(cargo_bin("uksfta"));
+        let mut command = Command::new(cargo_bin("tag"));
         command.current_dir(self.repo.path()).args([
             "server",
             "--deep",
             "--destination",
-            &format!("uksfta@{}", self.host),
+            &format!("tag@{}", self.host),
             "--port",
             &self.port.to_string(),
             "--root",
@@ -221,7 +221,7 @@ fn fixture(args: &[&str]) -> Output {
             "exec",
             "-T",
             "--user",
-            "uksfta",
+            "tag",
             "sftp",
         ])
         .args(args)
@@ -242,7 +242,7 @@ fn fixture_input(args: &[&str], input: &[u8]) -> Output {
             "exec",
             "-T",
             "--user",
-            "uksfta",
+            "tag",
             "sftp",
         ])
         .args(args)
@@ -299,7 +299,7 @@ fn local_sha256(path: &Path) -> String {
 
 /// Wait until the checkpoint records a non-zero acknowledged prefix.
 fn wait_for_ack(setup: &Setup) -> u64 {
-    let state = setup.repo.path().join(".uksfta/upload").join(PACK_ID);
+    let state = setup.repo.path().join(".tag/upload").join(PACK_ID);
     let deadline = Instant::now() + Duration::from_secs(120);
     loop {
         if let Ok(entries) = std::fs::read_dir(&state) {
@@ -386,7 +386,7 @@ fn stderr(output: &Output) -> String {
 }
 
 #[test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 fn kill_and_resume_publishes_equal_bytes() {
     if !live() {
         return;
@@ -426,7 +426,7 @@ fn kill_and_resume_publishes_equal_bytes() {
 }
 
 #[test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 fn a_corrupted_prefix_forces_a_restart() {
     if !live() {
         return;
@@ -476,7 +476,7 @@ fn a_corrupted_prefix_forces_a_restart() {
 }
 
 #[test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 fn orphan_cleanup_removes_only_old_temps() {
     if !live() {
         return;
@@ -485,8 +485,8 @@ fn orphan_cleanup_removes_only_old_temps() {
     let setup = Setup::new("orphan");
     prepare_remote(&setup);
 
-    let old = format!("{}/old.pbo.uksfta-part-old", setup.remote_dir);
-    let fresh = format!("{}/new.pbo.uksfta-part-new", setup.remote_dir);
+    let old = format!("{}/old.pbo.tag-part-old", setup.remote_dir);
+    let fresh = format!("{}/new.pbo.tag-part-new", setup.remote_dir);
     let seed =
         format!("printf old > '{old}'; printf new > '{fresh}'; touch -d '2 days ago' '{old}'");
     let out = fixture(&["sh", "-c", &seed]);
@@ -501,7 +501,7 @@ fn orphan_cleanup_removes_only_old_temps() {
 }
 
 #[test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 fn a_failed_run_never_publishes() {
     if !live() {
         return;
@@ -594,7 +594,7 @@ fn shaped_fixture() -> Option<common::Shaped> {
 }
 
 #[test]
-#[ignore = "needs the shaped bridge fixture, UKSFTA_SFTP_LIVE=1 and UKSFTA_SFTP_SHAPED=1"]
+#[ignore = "needs the shaped bridge fixture, TAG_SFTP_LIVE=1 and TAG_SFTP_SHAPED=1"]
 fn a_shaped_kill_leaves_no_final_file_and_resumes() {
     if !live() {
         return;
@@ -649,7 +649,7 @@ fn a_shaped_kill_leaves_no_final_file_and_resumes() {
 }
 
 #[test]
-#[ignore = "needs the shaped bridge fixture, UKSFTA_SFTP_LIVE=1 and UKSFTA_SFTP_SHAPED=1"]
+#[ignore = "needs the shaped bridge fixture, TAG_SFTP_LIVE=1 and TAG_SFTP_SHAPED=1"]
 fn a_shaped_loss_burst_completes_or_fails_cleanly() {
     if !live() {
         return;
@@ -695,7 +695,7 @@ fn a_shaped_loss_burst_completes_or_fails_cleanly() {
 }
 
 #[test]
-#[ignore = "needs the shaped bridge fixture, UKSFTA_SFTP_LIVE=1 and UKSFTA_SFTP_SHAPED=1"]
+#[ignore = "needs the shaped bridge fixture, TAG_SFTP_LIVE=1 and TAG_SFTP_SHAPED=1"]
 fn three_shaped_kills_then_a_clean_resume() {
     if !live() {
         return;
@@ -742,13 +742,13 @@ fn three_shaped_kills_then_a_clean_resume() {
     let listing = shaped.exec(&["ls", "-1", &setup.remote_dir]);
     let text = String::from_utf8_lossy(&listing.stdout);
     assert!(
-        !text.contains(".uksfta-part-") && !text.contains(".uksfta-old-"),
+        !text.contains(".tag-part-") && !text.contains(".tag-old-"),
         "no temp residue must remain: {text}"
     );
 }
 
 #[test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 fn a_first_segmented_upload_creates_the_pack_folder() {
     if !live() {
         return;
@@ -778,7 +778,7 @@ fn a_first_segmented_upload_creates_the_pack_folder() {
 /// After a clean run the report must read like a re-listing of the server:
 /// the segment that was published counts, and no file stays missing.
 #[test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 fn a_segmented_publish_reports_the_remote_pack() {
     if !live() {
         return;
@@ -835,7 +835,7 @@ fn a_segmented_publish_reports_the_remote_pack() {
 }
 
 #[test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 fn json_reports_the_published_segmented_file() {
     if !live() {
         return;
@@ -882,7 +882,7 @@ fn json_reports_the_published_segmented_file() {
 }
 
 #[test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 fn a_probe_chooses_a_whole_path_on_a_fast_link() {
     if !live() {
         return;
@@ -929,7 +929,7 @@ fn a_probe_chooses_a_whole_path_on_a_fast_link() {
 }
 
 #[test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 fn a_disabled_probe_keeps_the_segmented_path() {
     if !live() {
         return;
@@ -954,7 +954,7 @@ fn a_disabled_probe_keeps_the_segmented_path() {
 }
 
 #[test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 fn the_default_path_probes_the_link_and_names_the_choice() {
     if !live() {
         return;
@@ -1010,7 +1010,7 @@ fn the_default_path_probes_the_link_and_names_the_choice() {
 }
 
 #[test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 fn the_default_path_skips_the_probe_when_it_is_off() {
     if !live() {
         return;
@@ -1041,7 +1041,7 @@ fn the_default_path_skips_the_probe_when_it_is_off() {
 }
 
 #[test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 fn a_small_default_pack_skips_the_probe() {
     if !live() {
         return;
@@ -1065,7 +1065,7 @@ fn a_small_default_pack_skips_the_probe() {
 }
 
 #[test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 fn a_limited_run_stays_below_the_rate() {
     if !live() {
         return;
@@ -1096,7 +1096,7 @@ fn a_limited_run_stays_below_the_rate() {
 
 #[cfg(unix)]
 #[test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 fn a_finished_run_notifies_with_the_pack_the_result_and_the_bytes() {
     use std::os::unix::fs::PermissionsExt;
 
@@ -1110,7 +1110,7 @@ fn a_finished_run_notifies_with_the_pack_the_result_and_the_bytes() {
     let stub = setup.repo.path().join("notify.sh");
     std::fs::write(
         &stub,
-        "#!/bin/sh\nprintf '%s\\n' \"$1\" > \"$UKSFTA_NOTIFY_OUT\"\nprintf '%s\\n' \"$2\" >> \"$UKSFTA_NOTIFY_OUT\"\n",
+        "#!/bin/sh\nprintf '%s\\n' \"$1\" > \"$TAG_NOTIFY_OUT\"\nprintf '%s\\n' \"$2\" >> \"$TAG_NOTIFY_OUT\"\n",
     )
     .expect("write the stub");
     std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).expect("stub mode");
@@ -1119,8 +1119,8 @@ fn a_finished_run_notifies_with_the_pack_the_result_and_the_bytes() {
     let output = setup.run_with_env(
         &["--notify"],
         &[
-            ("UKSFTA_NOTIFY_BIN", stub.as_os_str()),
-            ("UKSFTA_NOTIFY_OUT", out.as_os_str()),
+            ("TAG_NOTIFY_BIN", stub.as_os_str()),
+            ("TAG_NOTIFY_OUT", out.as_os_str()),
         ],
     );
     assert!(
@@ -1129,14 +1129,14 @@ fn a_finished_run_notifies_with_the_pack_the_result_and_the_bytes() {
         stderr(&output)
     );
     let text = std::fs::read_to_string(&out).expect("the notification body");
-    assert!(text.starts_with("uksfta\n"), "{text}");
+    assert!(text.starts_with("tag\n"), "{text}");
     assert!(text.contains(PACK_ID), "{text}");
     assert!(text.contains("ok"), "{text}");
     assert!(text.contains("8.4 MB"), "{text}");
 }
 
 #[test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 fn an_adaptive_run_with_eight_connections_publishes_equal_bytes() {
     if !live() {
         return;
@@ -1165,7 +1165,7 @@ fn an_adaptive_run_with_eight_connections_publishes_equal_bytes() {
 }
 
 #[test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 fn a_second_run_is_refused_while_the_lock_is_held() {
     if !live() {
         return;
@@ -1177,7 +1177,7 @@ fn a_second_run_is_refused_while_the_lock_is_held() {
     let lock = setup
         .repo
         .path()
-        .join(".uksfta/upload")
+        .join(".tag/upload")
         .join(PACK_ID)
         .join("run.lock");
     let mut first = setup.spawn(&["--segment-reconnects", "1"]);
@@ -1236,7 +1236,7 @@ fn a_second_run_is_refused_while_the_lock_is_held() {
 }
 
 #[test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 fn a_deep_run_hashes_every_pbo_without_a_local_copy() {
     if !live() {
         return;
@@ -1261,7 +1261,7 @@ fn a_deep_run_hashes_every_pbo_without_a_local_copy() {
 }
 
 #[test]
-#[ignore = "needs the Docker fixture and UKSFTA_SFTP_LIVE=1"]
+#[ignore = "needs the Docker fixture and TAG_SFTP_LIVE=1"]
 fn a_deep_run_reports_a_remote_hash_mismatch() {
     if !live() {
         return;

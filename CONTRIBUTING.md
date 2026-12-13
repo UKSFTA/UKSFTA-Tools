@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping with the UKSFTA Tools. This guide covers how to build,
+Thanks for helping with the TAG Tools. This guide covers how to build,
 test, and submit changes.
 
 ## Prerequisites
@@ -80,7 +80,7 @@ pass, PBO parsing, hashing, or a filesystem walk.
 | --- | --- | --- |
 | Pattern scan | `npx -p @ast-grep/cli sg scan src` | A client or a process built inside a loop, and an uncapped whole-file read |
 | Benchmarks | `cargo bench` | Time and allocation count per call, through divan |
-| Allocation profile | `heaptrack target/release/uksfta server ...` | The call site that allocates |
+| Allocation profile | `heaptrack target/release/tag server ...` | The call site that allocates |
 | Async tasks | `RUSTFLAGS="--cfg tokio_unstable" cargo run --features console -- server ...` then `tokio-console` | A task that waits on the peer while others sit idle |
 | Binary size | `cargo bloat --release --crates` | The crates that dominate the binary |
 | Monomorphisation | `cargo llvm-lines --release` | Generic code that is copied per type |

@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
-use crate::error::UksftaError;
+use crate::error::TagError;
 use crate::lock::{load_lock, LockFile, ModLockEntry};
 use crate::modlist::{parse_mod_sources, parse_modlist_html, ModEntry};
 use crate::steam::{fetch_workshop_sizes, load_workshop_items, WorkshopItem};
@@ -14,14 +14,13 @@ use crate::util::{
 /// download size from the local Workshop cache, then the total. With
 /// `online`, sizes for mods not installed locally come from the keyless
 /// GetPublishedFileDetails API.
-pub fn modlist_size(modlist_file: &Path, online: bool) -> Result<(), UksftaError> {
-    let content = fs::read_to_string(modlist_file).map_err(|e| {
-        UksftaError::Input(format!("cannot read {}: {}", modlist_file.display(), e))
-    })?;
+pub fn modlist_size(modlist_file: &Path, online: bool) -> Result<(), TagError> {
+    let content = fs::read_to_string(modlist_file)
+        .map_err(|e| TagError::Input(format!("cannot read {}: {}", modlist_file.display(), e)))?;
 
     let (steam_mods, local_mods) = parse_modlist_html(&content);
     if steam_mods.is_empty() && local_mods.is_empty() {
-        return Err(UksftaError::Input(format!(
+        return Err(TagError::Input(format!(
             "No mods found in {}. Is it an Arma 3 launcher modlist?",
             modlist_file.display()
         )));
@@ -310,10 +309,10 @@ fn mod_pbos(entry: &ModLockEntry, disk: &HashMap<String, u64>) -> Vec<(String, u
 
 /// Print the installed size of each mod in `mods.lock` against `addons/`,
 /// the PBOs no lock entry tracks, and any locked PBOs that are absent.
-pub fn installed_size(show_pbos: bool, sort: SortKey) -> Result<(), UksftaError> {
+pub fn installed_size(show_pbos: bool, sort: SortKey) -> Result<(), TagError> {
     let addons = Path::new("addons");
     if !addons.is_dir() {
-        return Err(UksftaError::Input("No addons/ directory".to_string()));
+        return Err(TagError::Input("No addons/ directory".to_string()));
     }
 
     let lock = load_lock(Path::new("mods.lock"))?;

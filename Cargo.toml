@@ -1,11 +1,11 @@
 [package]
-name = "uksfta"
+name = "tag"
 version = "0.11.7"
 edition = "2021"
 rust-version = "1.89"
-description = "UKSFTA modpack manager"
+description = "TAG modpack manager"
 license = "MIT"
-repository = "https://github.com/UKSFTA/UKSFTA-Tools"
+repository = "https://github.com/TAG-UK/12ABG-Tools"
 readme = "README.md"
 
 [dependencies]

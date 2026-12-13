@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
-use crate::error::UksftaError;
+use crate::error::TagError;
 use crate::lock::LockFile;
 use crate::workshop_api::{build_client, fetch_published_file_details};
 
@@ -53,22 +53,22 @@ pub fn apply_names(lock: &mut LockFile, names: &HashMap<String, String>) -> usiz
 }
 
 /// Read the cache. A missing file is empty; an unparseable file is an error.
-pub fn load_cache(path: &Path) -> Result<HashMap<String, String>, UksftaError> {
+pub fn load_cache(path: &Path) -> Result<HashMap<String, String>, TagError> {
     if !path.exists() {
         return Ok(HashMap::new());
     }
     let text = fs::read_to_string(path)?;
     serde_json::from_str(&text)
-        .map_err(|e| UksftaError::Parse(format!("failed to parse {}: {e}", path.display())))
+        .map_err(|e| TagError::Parse(format!("failed to parse {}: {e}", path.display())))
 }
 
 /// Write the cache, creating the parent directory on first use.
-pub fn save_cache(path: &Path, names: &HashMap<String, String>) -> Result<(), UksftaError> {
+pub fn save_cache(path: &Path, names: &HashMap<String, String>) -> Result<(), TagError> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
     let json = serde_json::to_string_pretty(names)
-        .map_err(|e| UksftaError::Parse(format!("failed to serialize name cache: {e}")))?;
+        .map_err(|e| TagError::Parse(format!("failed to serialize name cache: {e}")))?;
     crate::atomic::write_atomic(path, json.as_bytes())
 }
 
@@ -79,7 +79,7 @@ pub fn resolve_missing(
     lock: &LockFile,
     cache: &mut HashMap<String, String>,
     refresh: bool,
-) -> Result<usize, UksftaError> {
+) -> Result<usize, TagError> {
     let ids = ids_to_fetch(lock, cache, refresh);
     if ids.is_empty() {
         return Ok(0);

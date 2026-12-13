@@ -16,7 +16,7 @@ use super::segment::Chunk;
 use super::verify::{self, READBACK_BUFFER};
 use super::whole;
 use super::writer;
-use crate::error::UksftaError;
+use crate::error::TagError;
 use crate::server::config::Settings;
 use crate::server::report::{put_line, UploadUnit};
 use crate::server::sftp::Sftp;
@@ -290,12 +290,12 @@ pub fn run_blocking(
     password: Option<&Arc<Secret>>,
     jobs: u8,
     options: Options,
-) -> Result<Decision, UksftaError> {
+) -> Result<Decision, TagError> {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
         .build()
-        .map_err(UksftaError::Io)?;
+        .map_err(TagError::Io)?;
     runtime.block_on(measure(
         settings, state_root, pack_id, unit, password, jobs, options,
     ))
@@ -317,7 +317,7 @@ pub async fn measure(
     password: Option<&Arc<Secret>>,
     jobs: u8,
     options: Options,
-) -> Result<Decision, UksftaError> {
+) -> Result<Decision, TagError> {
     // The probe writes into the pack folder, so it holds the run lock. The
     // fixed probe names then cannot collide with a second run.
     let _lock = writer::take_run_lock(state_root, pack_id)?;
@@ -329,15 +329,15 @@ pub async fn measure(
     let dir = super::remote_dir(&unit.remote).to_string();
     let jobs = system_jobs(jobs);
     let mut names: Vec<String> = (0..jobs)
-        .map(|index| format!("{dir}/.uksfta-probe-sys-{index}"))
+        .map(|index| format!("{dir}/.tag-probe-sys-{index}"))
         .collect();
-    let one = format!("{dir}/.uksfta-probe-one");
-    let two = format!("{dir}/.uksfta-probe-two");
+    let one = format!("{dir}/.tag-probe-one");
+    let two = format!("{dir}/.tag-probe-two");
     names.push(one.clone());
     names.push(two.clone());
-    let whole = format!("{dir}/.uksfta-probe-whole");
+    let whole = format!("{dir}/.tag-probe-whole");
     names.push(whole.clone());
-    // The whole-file sender writes `<name>.uksfta-part` before it renames.
+    // The whole-file sender writes `<name>.tag-part` before it renames.
     // A failed probe leaves that temp behind, so the guard removes it too.
     names.push(writer::plan_temp_name(&whole));
 
@@ -397,7 +397,7 @@ async fn probe_inner(
     size: u64,
     jobs: u8,
     options: Options,
-) -> Result<(Decision, connect::NativeSession), UksftaError> {
+) -> Result<(Decision, connect::NativeSession), TagError> {
     let (system, second, native) = tokio::join!(
         measure_system(settings, local_sys, sys_names),
         connect::connect_with(settings, password.map(AsRef::as_ref)),
@@ -433,7 +433,7 @@ async fn measure_system(
     settings: &Settings,
     local: &Path,
     names: &[String],
-) -> Result<Duration, UksftaError> {
+) -> Result<Duration, TagError> {
     let mut handles = Vec::new();
     let started = Instant::now();
     for remote in names {
@@ -451,7 +451,7 @@ async fn measure_system(
     for handle in handles {
         handle
             .await
-            .map_err(|error| UksftaError::Input(format!("the probe task stopped: {error}")))??;
+            .map_err(|error| TagError::Input(format!("the probe task stopped: {error}")))??;
     }
     Ok(started.elapsed())
 }
@@ -461,7 +461,7 @@ async fn measure_native(
     password: Option<&Arc<Secret>>,
     local: &Path,
     remote: &str,
-) -> Result<(Duration, connect::NativeSession), UksftaError> {
+) -> Result<(Duration, connect::NativeSession), TagError> {
     let session = connect::connect_with(settings, password.map(AsRef::as_ref)).await?;
     writer::create_temp(&session.sftp, remote).await?;
     let (elapsed, ()) = timed(async {
@@ -485,7 +485,7 @@ async fn measure_native_two(
     remote: &str,
     session: &connect::NativeSession,
     second: &connect::NativeSession,
-) -> Result<Duration, UksftaError> {
+) -> Result<Duration, TagError> {
     writer::create_temp(&session.sftp, remote).await?;
     let half = (PROBE_BYTES / 2) as u32;
     let buffer = settings.transfer.buffer.max(super::NATIVE_BUFFER);
@@ -506,7 +506,7 @@ async fn measure_whole(
     password: Option<&Arc<Secret>>,
     local: &Path,
     remote: &str,
-) -> Result<Duration, UksftaError> {
+) -> Result<Duration, TagError> {
     let settings = settings.clone();
     let password = password.cloned();
     let unit = UploadUnit {
@@ -517,18 +517,19 @@ async fn measure_whole(
     tokio::task::spawn_blocking(move || {
         let outcome = whole::run_batch(&settings, vec![unit], 1, password, None)?;
         if let Some(error) = outcome.errors.into_iter().next() {
-            return Err(UksftaError::Input(format!(
+            return Err(TagError::Input(format!(
                 "the whole-file probe failed: {error}"
             )));
         }
-        let sent =
-            outcome.sent.into_iter().next().ok_or_else(|| {
-                UksftaError::Input("the whole-file probe sent no file".to_string())
-            })?;
+        let sent = outcome
+            .sent
+            .into_iter()
+            .next()
+            .ok_or_else(|| TagError::Input("the whole-file probe sent no file".to_string()))?;
         Ok(Duration::from_secs_f64(sent.seconds))
     })
     .await
-    .map_err(|error| UksftaError::Input(format!("the whole-file probe task stopped: {error}")))?
+    .map_err(|error| TagError::Input(format!("the whole-file probe task stopped: {error}")))?
 }
 
 async fn write_probe(
@@ -538,7 +539,7 @@ async fn write_probe(
     start: u64,
     len: u32,
     buffer: u32,
-) -> Result<(), UksftaError> {
+) -> Result<(), TagError> {
     let mut file = writer::RangeWriter::open(sftp, remote, 1).await?;
     let mut readers = writer::LocalReaders::open(local, buffer, 1).await?;
     let chunk = Chunk {
@@ -553,9 +554,9 @@ async fn write_probe(
     written
 }
 
-async fn timed<F, T>(future: F) -> Result<(Duration, T), UksftaError>
+async fn timed<F, T>(future: F) -> Result<(Duration, T), TagError>
 where
-    F: std::future::Future<Output = Result<T, UksftaError>>,
+    F: std::future::Future<Output = Result<T, TagError>>,
 {
     let started = Instant::now();
     let value = future.await?;
@@ -567,11 +568,11 @@ fn rate(bytes: u64, elapsed: Duration) -> f64 {
 }
 
 /// A local file of `size` bytes in the temporary directory.
-fn local_file(size: u64) -> Result<PathBuf, UksftaError> {
+fn local_file(size: u64) -> Result<PathBuf, TagError> {
     use std::io::Write;
 
     let path = std::env::temp_dir().join(format!(
-        "uksfta-probe-{}-{}-{size}",
+        "tag-probe-{}-{}-{size}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -579,13 +580,13 @@ fn local_file(size: u64) -> Result<PathBuf, UksftaError> {
             .unwrap_or_default()
     ));
     let mut file = std::fs::File::create(&path)
-        .map_err(|error| UksftaError::Input(format!("cannot create the probe file: {error}")))?;
+        .map_err(|error| TagError::Input(format!("cannot create the probe file: {error}")))?;
     let block: Vec<u8> = (0..4096u32).map(|value| (value % 251) as u8).collect();
     let mut left = size;
     while left > 0 {
         let want = usize::try_from(left.min(block.len() as u64)).unwrap_or(block.len());
         file.write_all(&block[..want])
-            .map_err(|error| UksftaError::Input(format!("cannot write the probe file: {error}")))?;
+            .map_err(|error| TagError::Input(format!("cannot write the probe file: {error}")))?;
         left -= want as u64;
     }
     Ok(path)

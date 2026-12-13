@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Measure investigate precision and coverage against a labelled store.
 
-The identity store (`.uksfta/identities.json`, schema 2) records one
+The identity store (`.tag/identities.json`, schema 2) records one
 decision per PBO and the top ten candidates its queries ranked. A labels
 file marks the expected Workshop id for any PBO a human has verified:
 
@@ -31,8 +31,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-DEFAULT_STORE = Path(".uksfta/identities.json")
-DEFAULT_LABELS = Path(".uksfta/labels.json")
+DEFAULT_STORE = Path(".tag/identities.json")
+DEFAULT_LABELS = Path(".tag/labels.json")
 RANKS = (1, 3, 10)
 
 
@@ -87,7 +87,7 @@ def rank_table(rows: list[tuple[str, int | None]]) -> str:
 def review(store: dict, labels: dict) -> int:
     """Print the rows a human should verify, with their top candidates.
 
-    Fill the expected id in `.uksfta/labels.json` for the rows you can
+    Fill the expected id in `.tag/labels.json` for the rows you can
     check. Only verified labels count toward precision.
     """
     known = labels.get("pbo", {})
@@ -113,7 +113,7 @@ def review(store: dict, labels: dict) -> int:
             )
         )
     print(
-        f"\n{len(store.get('pbo', {}))} rows. Put a verified id in .uksfta/labels.json, "
+        f"\n{len(store.get('pbo', {}))} rows. Put a verified id in .tag/labels.json, "
         "then run without --review."
     )
     return 0

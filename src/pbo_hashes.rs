@@ -15,7 +15,7 @@ use std::time::UNIX_EPOCH;
 use serde::{Deserialize, Serialize};
 
 use crate::atomic::write_atomic;
-use crate::error::UksftaError;
+use crate::error::TagError;
 use crate::workshop_manifest::{sha1_and_size, sha1_from_hex, sha1_hex};
 
 const SCHEMA: u32 = 1;
@@ -61,7 +61,7 @@ pub struct PboHashes {
 
 impl PboHashes {
     pub fn default_path() -> PathBuf {
-        Path::new(".uksfta").join("pbo-hashes.json")
+        Path::new(".tag").join("pbo-hashes.json")
     }
 
     /// Read the cache. A missing file is an empty cache. A malformed file
@@ -175,16 +175,16 @@ impl PboHashes {
         }
     }
 
-    fn save(&self) -> Result<(), UksftaError> {
+    fn save(&self) -> Result<(), TagError> {
         let cache = CacheFile {
             schema: SCHEMA,
             entries: self.entries.clone(),
         };
         if let Some(dir) = self.path.parent() {
-            fs::create_dir_all(dir).map_err(UksftaError::Io)?;
+            fs::create_dir_all(dir).map_err(TagError::Io)?;
         }
         let json = serde_json::to_vec(&cache)
-            .map_err(|error| UksftaError::Parse(format!("PBO hash cache: {error}")))?;
+            .map_err(|error| TagError::Parse(format!("PBO hash cache: {error}")))?;
         write_atomic(&self.path, &json)
     }
 }
@@ -270,7 +270,7 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let dir = std::env::temp_dir().join(format!("uksfta-hashes-{name}-{unique}"));
+        let dir = std::env::temp_dir().join(format!("tag-hashes-{name}-{unique}"));
         fs::create_dir_all(&dir).unwrap();
         dir
     }

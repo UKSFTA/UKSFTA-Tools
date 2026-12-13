@@ -41,7 +41,7 @@ const SIGNATURE_END_MAGIC: u32 = 0x32C4_15AB;
 /// The `FileMapping` flag that marks a directory entry.
 const FLAG_DIRECTORY: u64 = 0x40;
 
-/// Schema of `.uksfta/workshop-index.json`. A different value is discarded
+/// Schema of `.tag/workshop-index.json`. A different value is discarded
 /// and rebuilt, never converted.
 const CACHE_SCHEMA: u32 = 2;
 
@@ -553,8 +553,8 @@ fn path_basename(path: &str) -> &str {
 /// directory, so every pack folder does not keep its own copy.
 pub fn archive_dir() -> PathBuf {
     dirs::cache_dir()
-        .map(|dir| dir.join("uksfta").join("manifests"))
-        .unwrap_or_else(|| std::env::temp_dir().join("uksfta-manifests"))
+        .map(|dir| dir.join("tag").join("manifests"))
+        .unwrap_or_else(|| std::env::temp_dir().join("tag-manifests"))
 }
 
 /// Keep one copy of an item's manifest. Steam deletes the old manifest on
@@ -925,7 +925,7 @@ pub fn load_index() -> Option<WorkshopIndex> {
 }
 
 pub fn index_path() -> PathBuf {
-    Path::new(".uksfta").join("workshop-index.json")
+    Path::new(".tag").join("workshop-index.json")
 }
 
 // --- Disk cache -----------------------------------------------------------
@@ -1006,12 +1006,12 @@ fn load_cache(path: &Path, acf: &BTreeMap<String, FileStamp>) -> Option<IndexCac
     Some(cache)
 }
 
-fn save_cache(path: &Path, cache: &IndexCache) -> Result<(), crate::error::UksftaError> {
+fn save_cache(path: &Path, cache: &IndexCache) -> Result<(), crate::error::TagError> {
     if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir).map_err(crate::error::UksftaError::Io)?;
+        fs::create_dir_all(dir).map_err(crate::error::TagError::Io)?;
     }
     let json = serde_json::to_vec(cache)
-        .map_err(|error| crate::error::UksftaError::Parse(format!("workshop index: {error}")))?;
+        .map_err(|error| crate::error::TagError::Parse(format!("workshop index: {error}")))?;
     write_atomic(path, &json)
 }
 
@@ -1312,7 +1312,7 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let dir = std::env::temp_dir().join(format!("uksfta-manifest-{name}-{unique}"));
+        let dir = std::env::temp_dir().join(format!("tag-manifest-{name}-{unique}"));
         fs::create_dir_all(dir.join("depotcache")).unwrap();
         dir
     }
@@ -1548,7 +1548,7 @@ mod tests {
         }
         assert_eq!(paths.len(), 3, "too few installed PBOs");
 
-        let cache_path = std::env::temp_dir().join("uksfta-live-pbo-hashes.json");
+        let cache_path = std::env::temp_dir().join("tag-live-pbo-hashes.json");
         let _ = fs::remove_file(&cache_path);
         let mut hashes = PboHashes::load(&cache_path);
         let digests = hashes.digests(&paths);

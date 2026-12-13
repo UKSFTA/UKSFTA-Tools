@@ -7,10 +7,10 @@ cd "$(dirname "$0")"
 mkdir -p keys
 
 if [ ! -f keys/id_ed25519_host ]; then
-	ssh-keygen -q -t ed25519 -N '' -C 'uksfta sftp test host key' -f keys/id_ed25519_host
+	ssh-keygen -q -t ed25519 -N '' -C 'tag sftp test host key' -f keys/id_ed25519_host
 fi
 if [ ! -f keys/id_ed25519 ]; then
-	ssh-keygen -q -t ed25519 -N '' -C 'uksfta sftp test client key' -f keys/id_ed25519
+	ssh-keygen -q -t ed25519 -N '' -C 'tag sftp test client key' -f keys/id_ed25519
 fi
 
 cp keys/id_ed25519.pub keys/authorized_keys

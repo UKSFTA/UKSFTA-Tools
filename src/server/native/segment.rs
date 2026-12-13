@@ -1,6 +1,6 @@
 //! Split one file into disjoint byte ranges.
 
-use crate::error::UksftaError;
+use crate::error::TagError;
 
 /// The smallest chunk.
 pub const MIN_CHUNK: u32 = 1024 * 1024;
@@ -39,16 +39,16 @@ impl SegmentPlan {
     /// # Errors
     /// Returns `Input` for an empty file, a chunk outside the range, or a
     /// chunk that is not a 4096-byte multiple.
-    pub fn new(size: u64, connections: u8, chunk: Option<u32>) -> Result<Self, UksftaError> {
+    pub fn new(size: u64, connections: u8, chunk: Option<u32>) -> Result<Self, TagError> {
         if size == 0 {
-            return Err(UksftaError::Input(
+            return Err(TagError::Input(
                 "an empty file uses the whole-file path".to_string(),
             ));
         }
         let chunk = match chunk {
             Some(chunk) => {
                 if !(MIN_CHUNK..=MAX_CHUNK).contains(&chunk) || chunk % 4096 != 0 {
-                    return Err(UksftaError::Input(format!(
+                    return Err(TagError::Input(format!(
                         "segment chunk must be {MIN_CHUNK}..={MAX_CHUNK} bytes and a 4096-byte multiple: {chunk}"
                     )));
                 }
@@ -63,10 +63,10 @@ impl SegmentPlan {
             let len = (size - start).min(u64::from(chunk));
             chunks.push(Chunk {
                 index: u32::try_from(chunks.len())
-                    .map_err(|_| UksftaError::Input("too many ranges".to_string()))?,
+                    .map_err(|_| TagError::Input("too many ranges".to_string()))?,
                 start,
                 len: u32::try_from(len)
-                    .map_err(|_| UksftaError::Input(format!("segment range is too long: {len}")))?,
+                    .map_err(|_| TagError::Input(format!("segment range is too long: {len}")))?,
             });
             start += len;
         }

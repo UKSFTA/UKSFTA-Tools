@@ -1,10 +1,10 @@
-# UKSFTA-Tools
+# 12ABG-Tools
 
-Shared tooling for the UKSF Task Force Alpha Arma 3 workspace, written in
+Shared tooling for the TAG UK Arma 3 workspace, written in
 Rust.
 
-[![Rust](https://github.com/UKSFTA/UKSFTA-Tools/actions/workflows/rust.yml/badge.svg)](https://github.com/UKSFTA/UKSFTA-Tools/actions/workflows/rust.yml)
-[![Release](https://img.shields.io/github/v/release/UKSFTA/UKSFTA-Tools)](https://github.com/UKSFTA/UKSFTA-Tools/releases)
+[![Rust](https://github.com/TAG-UK/12ABG-Tools/actions/workflows/rust.yml/badge.svg)](https://github.com/TAG-UK/12ABG-Tools/actions/workflows/rust.yml)
+[![Release](https://img.shields.io/github/v/release/TAG-UK/12ABG-Tools)](https://github.com/TAG-UK/12ABG-Tools/releases)
 [![Licence](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 [![Rust version](https://img.shields.io/badge/rust-1.89%2B-orange)](Cargo.toml)
 
@@ -50,12 +50,12 @@ Install with [`install.ps1`](install.ps1) on Windows or
 Run this in PowerShell:
 
 ```powershell
-irm https://github.com/UKSFTA/UKSFTA-Tools/releases/latest/download/install.ps1 | iex
+irm https://github.com/TAG-UK/12ABG-Tools/releases/latest/download/install.ps1 | iex
 ```
 
-This downloads `uksfta.exe`, verifies its SHA256 checksum against the
-release's `SHA256SUMS`, installs it under `%LOCALAPPDATA%\Programs\uksfta`,
-and adds it to your user PATH. Open a new terminal and run `uksfta --help`
+This downloads `tag.exe`, verifies its SHA256 checksum against the
+release's `SHA256SUMS`, installs it under `%LOCALAPPDATA%\Programs\tag`,
+and adds it to your user PATH. Open a new terminal and run `tag --help`
 to verify.
 
 #### Linux / macOS
@@ -63,13 +63,13 @@ to verify.
 Run this in a terminal:
 
 ```sh
-curl -fsSL https://github.com/UKSFTA/UKSFTA-Tools/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/TAG-UK/12ABG-Tools/releases/latest/download/install.sh | sh
 ```
 
 This downloads the matching binary, verifies its SHA256 checksum against the
 release's `SHA256SUMS`, and installs it to `~/.local/bin` (or `/usr/local/bin` for
 a root install on macOS). The installer selects the asset for Linux x86_64, Linux
-arm64 or macOS arm64. Open a new terminal and run `uksfta --help` to verify.
+arm64 or macOS arm64. Open a new terminal and run `tag --help` to verify.
 
 #### Manual download
 
@@ -77,22 +77,22 @@ arm64 or macOS arm64. Open a new terminal and run `uksfta --help` to verify.
 <summary>Assets, checksums and a source build</summary>
 
 Download the binary for your platform from the [Releases
-page](https://github.com/UKSFTA/UKSFTA-Tools/releases) and put it on your
+page](https://github.com/TAG-UK/12ABG-Tools/releases) and put it on your
 `PATH`:
 
 | Platform | Asset |
 | --- | --- |
-| Linux x86_64 | `uksfta` |
-| Linux arm64 | `uksfta-linux-arm64` |
-| macOS arm64 | `uksfta-macos-arm64` |
-| Windows x86_64 | `uksfta.exe` |
+| Linux x86_64 | `tag` |
+| Linux arm64 | `tag-linux-arm64` |
+| macOS arm64 | `tag-macos-arm64` |
+| Windows x86_64 | `tag.exe` |
 
 ```bash
-# Linux and macOS: rename the asset to uksfta when it has a suffix
-chmod +x uksfta-linux-arm64
-sudo mv uksfta-linux-arm64 /usr/local/bin/uksfta
+# Linux and macOS: rename the asset to tag when it has a suffix
+chmod +x tag-linux-arm64
+sudo mv tag-linux-arm64 /usr/local/bin/tag
 
-# Windows: put uksfta.exe on PATH
+# Windows: put tag.exe on PATH
 ```
 
 Each release also includes a `SHA256SUMS` file so you can verify the
@@ -110,16 +110,16 @@ Run from a mod repository root (a directory containing `mod_sources.txt` and `ad
 
 ```bash
 # Copy PBOs from the local Steam Workshop cache into addons/, write mods.lock
-uksfta sync
+tag sync
 
 # Confirm all locked PBOs are present
-uksfta verify
+tag verify
 
 # Verify the game server's workshop tree over SFTP
-uksfta server
+tag server
 
 # Upload missing PBOs and signatures
-uksfta server --upload
+tag server --upload
 ```
 
 <details>
@@ -127,110 +127,110 @@ uksfta server --upload
 
 ```bash
 # Preview what a sync would change
-uksfta sync --dry-run
+tag sync --dry-run
 
 # Generate an Arma 3 launcher modlist for missing mods
-uksfta sync --modlist
+tag sync --modlist
 
 # Custom output path for the modlist
-uksfta sync --modlist --modlist-path ./my-modlist.html
+tag sync --modlist --modlist-path ./my-modlist.html
 
 # Also resolve dependencies from Steam Workshop pages
-uksfta sync --modlist --resolve-deps
+tag sync --modlist --resolve-deps
 
 # Skip dependency resolution and stay offline
-uksfta sync --offline
+tag sync --offline
 
 # Show which PBOs came from which Workshop mod
-uksfta identify
+tag identify
 
 # Audit each mod's PBOs against addons/ (present/missing per PBO)
-uksfta audit
+tag audit
 
 # Show only missing PBOs and per-mod counts
-uksfta audit --missing-only
+tag audit --missing-only
 
 # Compare mods.lock timestamps against the Workshop cache
-uksfta updates
+tag updates
 
 # Trace untracked PBOs in addons/ back to their Workshop origin
-uksfta investigate
+tag investigate
 
 # Resolve each PBO's identity online; a title prints only when confirmed
-uksfta investigate --online
+tag investigate --online
 
 # Investigate all PBOs, including tracked ones
-uksfta investigate --all
+tag investigate --all
 
 # Refresh the online resolution, then print the status lines
-uksfta investigate --report --online
+tag investigate --report --online
 
 # Print the local origin lines, falling back to the stored decision, offline
-uksfta investigate --report
+tag investigate --report
 
 # Upload the missing files, then remove extra PBOs
-uksfta server --upload --prune
+tag server --upload --prune
 
 # Estimate a dry run from the stored link rate, or measure the link first
-uksfta server --dry-run
-uksfta server --dry-run --probe
+tag server --dry-run
+tag server --dry-run --probe
 
 # Check every required addon is provided by the pack or the external list
-uksfta deps
+tag deps
 
 # Include a mission's addons[] list, and fail on an unaccounted addon
-uksfta deps --mission mission.pbo --strict
+tag deps --mission mission.pbo --strict
 
 # Show the installed version and force a fresh update check
-uksfta version
+tag version
 
 # Update the HEMTT publish description and changelog
-uksfta docs
+tag docs
 
 # Preview the generated text without changing files
-uksfta docs --dry-run
+tag docs --dry-run
 
 # Update every HEMTT project below a directory
-uksfta docs --root ../
+tag docs --root ../
 
 # Fail when a configured publish file is missing or stale
-uksfta docs --check
+tag docs --check
 
 # Look up missing mod names from the Steam Workshop
-uksfta docs --online
+tag docs --online
 
 # Refetch cached names after a Workshop rename
-uksfta docs --online --refresh-names
+tag docs --online --refresh-names
 
 # Replace a hand-written description or changelog section
-uksfta docs --force
+tag docs --force
 
 # Import mods from an Arma 3 launcher modlist HTML file
-uksfta import ./my-modlist.html
+tag import ./my-modlist.html
 
 # Preview what would be imported without changing mod_sources.txt
-uksfta import ./my-modlist.html --dry-run
+tag import ./my-modlist.html --dry-run
 
 # Export mod_sources.txt as an Arma 3 launcher modlist
-uksfta export
+tag export
 
 # Export to a chosen path with a chosen preset name
-uksfta export ./modlist.html --preset-name "UKSFTA Modpack"
+tag export ./modlist.html --preset-name "TAG Modpack"
 
 # Print the entries without writing a file
-uksfta export --dry-run
+tag export --dry-run
 
 # Show each mod's size from a launcher modlist HTML, and the total
-uksfta size ./my-modlist.html
+tag size ./my-modlist.html
 
 # Also fetch sizes for mods not installed locally (Workshop API)
-uksfta size ./my-modlist.html --online
+tag size ./my-modlist.html --online
 
 # Show the installed pack size per mod from mods.lock and addons/
-uksfta size
+tag size
 
 # Print one line per PBO, and sort the report by name
-uksfta size --pbo --sort name
+tag size --pbo --sort name
 ```
 
 </details>
@@ -239,7 +239,7 @@ uksfta size --pbo --sort name
 
 ### Publish files
 
-`uksfta docs` reads `.hemtt/project.toml` and acts only when the project
+`tag docs` reads `.hemtt/project.toml` and acts only when the project
 sets a publish path:
 
 ```toml
@@ -261,20 +261,20 @@ With `--online`, the command asks the Steam Workshop API for the title of every
 entry whose name is empty or the `Mod <id>` placeholder. It leaves real names
 alone and makes one request for all missing ids.
 
-The command stores the resolved titles in `.uksfta/workshop-names.json`, so
+The command stores the resolved titles in `.tag/workshop-names.json`, so
 later offline runs keep them. Add `--refresh-names` with `--online` to refetch
 cached titles after a Workshop rename.
 
 The changelog follows Keep a Changelog 1.0.0. It records the mods added, updated,
 and removed since the previous version, using `mods.lock` as the source. The
-command caches only the previous composition, in `.uksfta/publish-state.json`.
+command caches only the previous composition, in `.tag/publish-state.json`.
 Commit that file so a fresh clone and CI see the same baseline.
 
 Every run rebuilds the section for the current version, so a repeated run
 produces the same text. A version change starts a new section. Older sections
 remain in the file, and the published change notes remain on Steam.
 
-Generated descriptions end with `[//]: # (generated by UKSFTA-Tools)`, and every
+Generated descriptions end with `[//]: # (generated by 12ABG-Tools)`, and every
 generated changelog section contains the marker. It is a Markdown
 link-reference definition, which HEMTT's converter drops, so it never reaches
 Steam.
@@ -304,11 +304,11 @@ project without `[hemtt.publish]`, without a readable version, or without
 Run this step before `hemtt publish`:
 
 ```yaml
-- run: uksfta docs --online --check
+- run: tag docs --online --check
 ```
 
 The step fails when a publish file is stale, so the release stops before
-it uploads old text. To upload regenerated text, run `uksfta docs
+it uploads old text. To upload regenerated text, run `tag docs
 --online` earlier in the job and commit the result, or run it in the
 release job before `hemtt publish`.
 
@@ -325,7 +325,7 @@ reports it with its name and a direct link to the Steam Workshop page.
 
 It then lists a set of `steam://url/CommunityFilePage/...` deep links, so you can
 subscribe to each mod in Steam. Once you subscribe and download, re-run
-`uksfta sync` to pull the PBOs into `addons/`.
+`tag sync` to pull the PBOs into `addons/`.
 
 Use `--modlist` to generate an Arma 3 launcher preset file (HTML) that
 lists all missing mods. Open the file in the launcher to batch-subscribe
@@ -364,10 +364,10 @@ Use `import` to add mods from an Arma 3 launcher preset file (HTML) to
 
 ```bash
 # Add all Steam mods from a shared modlist
-uksfta import ./my-modlist.html
+tag import ./my-modlist.html
 
 # Preview first: prints what would be added, changes nothing
-uksfta import ./my-modlist.html --dry-run
+tag import ./my-modlist.html --dry-run
 ```
 
 The command appends each Steam mod as `{id} # {name}`, and skips mods already
@@ -389,21 +389,21 @@ launcher preset file (HTML):
 
 ```bash
 # Write modlist.html in the current directory
-uksfta export
+tag export
 
 # Write to a chosen path
-uksfta export ./out/modlist.html
+tag export ./out/modlist.html
 
 # Set the preset name shown in the launcher
-uksfta export --preset-name "UKSFTA Modpack"
+tag export --preset-name "TAG Modpack"
 
 # Print the entries and write no file
-uksfta export --dry-run
+tag export --dry-run
 ```
 
 The output path defaults to `modlist.html` in the current directory. The
 preset name defaults to the name of the current directory, and falls back
-to `UKSFTA Modpack` when that name is not usable. `--preset-name` sets the
+to `TAG Modpack` when that name is not usable. `--preset-name` sets the
 name in the `arma:PresetName` meta tag and the page heading.
 
 The command leaves out entries with `role = "ignore"` or `enabled = false`. The
@@ -412,7 +412,7 @@ with the name in `mods.lock` when the lock holds one.
 
 `--dry-run` prints the entries it would write, and writes no file.
 
-The output is a normal launcher preset, so `uksfta import` reads it back.
+The output is a normal launcher preset, so `tag import` reads it back.
 
 The command cannot export a local mod. `mod_sources.txt` holds Workshop ids only,
 and a local mod has no Workshop id.
@@ -431,7 +431,7 @@ Use `size` to list the download size of every mod in an Arma 3 launcher
 preset file (HTML) and the total:
 
 ```bash
-uksfta size ./my-modlist.html
+tag size ./my-modlist.html
 ```
 
 Sizes come from the local Workshop cache (`appworkshop_107410.acf`), so the
@@ -460,7 +460,7 @@ Run `size` with no file to report the installed size of each mod in
 the file in `addons/`:
 
 ```bash
-uksfta size
+tag size
 ```
 
 The command sorts the report by size, largest first. Each line shows the size, the
@@ -474,8 +474,8 @@ to sort the report by mod name in case-insensitive order. The default order
 is by size:
 
 ```bash
-uksfta size --pbo
-uksfta size --sort name
+tag size --pbo
+tag size --sort name
 ```
 
 With `--pbo`, the command also lists each untracked PBO with its size, and the
@@ -499,22 +499,22 @@ as leftovers from removed mods, merged packs, or manual copies:
 
 ```bash
 # Trace untracked PBOs to their source Workshop mod
-uksfta investigate
+tag investigate
 
 # Resolve each PBO's identity online and confirm the name
-uksfta investigate --online
+tag investigate --online
 
 # Investigate every PBO, including tracked ones
-uksfta investigate --all
+tag investigate --all
 
 # Add the keyed Steam Workshop search to the candidate sources
-uksfta investigate --online --steam-search
+tag investigate --online --steam-search
 
 # Resolve every PBO again, ignoring the stored decisions
-uksfta investigate --online --refresh
+tag investigate --online --refresh
 
 # Refresh the online resolution, then print the status lines
-uksfta investigate --report --online
+tag investigate --report --online
 ```
 
 The tool matches each PBO by its **header prefix** (the addon's canonical path, e.g.
@@ -621,7 +621,7 @@ uploader is often a repacker rather than the original author. Each item costs
 one read, however many PBOs point at it.
 
 The store also records the top ten candidates for each PBO. After a run,
-`tools/calibrate.py` compares those against `.uksfta/labels.json` and prints
+`tools/calibrate.py` compares those against `.tag/labels.json` and prints
 precision at rank 1, 3 and 10 by status.
 
 A run reuses a fresh record while the PBO fingerprint matches, and orders the rest
@@ -655,22 +655,22 @@ pack with many unseen PBOs takes minutes per run. A rate limit waits and retries
 with a growing delay, up to five times, and only then records that PBO as rate
 limited. The rest of the scan continues.
 
-The tool writes every resolution to `.uksfta/identities.json`, so a later run
+The tool writes every resolution to `.tag/identities.json`, so a later run
 prints the same lines with no network. The command keys the file by PBO file
 name, guards it with the PBO fingerprint, and git ignores it. A record carries a
 title only when the tool confirmed the match.
 
 ```bash
 # Print each PBO's local origin, falling back to a stored decision
-uksfta investigate --report
+tag investigate --report
 
 # Resolve first, then print (refreshes what the run reached)
-uksfta investigate --report --online
+tag investigate --report --online
 ```
 
 `--report` runs the same local origin pass as `investigate` with no network, so
 the two agree on every file the local caches can place. A file the caches cannot
-place falls back to the decision in `.uksfta/identities.json`; a file with
+place falls back to the decision in `.tag/identities.json`; a file with
 neither prints `[PENDING]` and asks for the online run. The exit is 0 either way.
 
 A file that only the pack under investigation publishes prints as that pack's
@@ -706,7 +706,7 @@ The next `--online` run rebuilds the file from scratch. A `[rate-limited]` or
 
 The store also records the top ten candidates each PBO ranked, so you can examine
 a mismatch after the run. `tools/calibrate.py` scores the store against
-`.uksfta/labels.json`, which lists the Workshop id a person has verified for a
+`.tag/labels.json`, which lists the Workshop id a person has verified for a
 PBO. It reports precision at rank 1, 3 and 10 for each stored status, and exits
 1 only when a confirmed row names the wrong id.
 
@@ -717,13 +717,13 @@ reports are now deterministic too.
 
 ### Server verification over SFTP
 
-`uksfta server` compares the private modpack in the local build output with the
+`tag server` compares the private modpack in the local build output with the
 pack folder on a game server. The pack id comes from `meta.cpp`.
 
 The command reads and writes only `<root>/@<publishedid>/`. It does not read
 `mod_sources.txt`, `mods.lock` or the Workshop cache.
 
-Put the connection settings in `.uksfta/server.toml`. Git ignores the directory,
+Put the connection settings in `.tag/server.toml`. Git ignores the directory,
 so the file stays local:
 
 ```toml
@@ -861,40 +861,40 @@ is absent, the command uses `.hemttout/build`.
 
 ```bash
 # Verify the pack against the server
-uksfta server
+tag server
 
 # Compare SHA-256 as well as size
-uksfta server --deep
+tag server --deep
 
 # Print the plan and change nothing
-uksfta server --upload --prune --dry-run
+tag server --upload --prune --dry-run
 
 # Retry a failed upload up to three times
-uksfta server --upload --retries 3
+tag server --upload --retries 3
 
 # Upload two files at a time
-uksfta server --upload --jobs 2
+tag server --upload --jobs 2
 
 # Check the launch line and the server config
-uksfta server --launch-line launch.txt --server-cfg /server.cfg
+tag server --launch-line launch.txt --server-cfg /server.cfg
 
 # Make a failing opt-in check exit 1
-uksfta server --server-cfg /server.cfg --strict-config
+tag server --server-cfg /server.cfg --strict-config
 
 # Print one JSON object for a script
-uksfta server --json
+tag server --json
 
 # Run the read-only preflight
-uksfta server --doctor
+tag server --doctor
 
 # Raise the transfer window for a fast link
-uksfta server --upload --buffer 261120 --requests 128
+tag server --upload --buffer 261120 --requests 128
 
 # Use the meter path with redirected output
-uksfta server --upload --progress
+tag server --upload --progress
 
 # Prune an extra PBO that mods.lock lists
-uksfta server --prune --force-prune
+tag server --prune --force-prune
 ```
 
 The build output must contain `addons/*.pbo`. The command reads every
@@ -1094,7 +1094,7 @@ The checkpoint indexes and the acknowledged prefix depend on fixed range
 boundaries, so an adaptive run does not change the chunk.
 
 For a file of 256 MiB or more, the command probes the link first. It moves small
-files in the pack folder with hidden `.uksfta-probe-*` names: three 1 MiB uploads
+files in the pack folder with hidden `.tag-probe-*` names: three 1 MiB uploads
 on the system `sftp` path, one per job up to four, a native write of 4 MiB on one
 connection, a native write of 4 MiB on two connections, and a native read-back of
 4 MiB.
@@ -1163,7 +1163,7 @@ platform prints one warning and sends nothing.
 The body names the pack id and name, the result, the file count, the bytes and the
 elapsed seconds. A failure adds the sanitised error.
 
-There is no notification for `--dry-run` or `--doctor`. `UKSFTA_NOTIFY_BIN`
+There is no notification for `--dry-run` or `--doctor`. `TAG_NOTIFY_BIN`
 replaces the notifier binary for tests: it receives the title and the body as two
 arguments, and the command ignores its exit status.
 
@@ -1191,7 +1191,7 @@ A row that becomes active reads `waiting`, then shows its range. The command
 keeps an idle row rather than removing it, so a worker that still holds its row
 cannot panic.
 
-The command writes the file to `<name>.uksfta-part`. The final name
+The command writes the file to `<name>.tag-part`. The final name
 changes only at publish. Each connection opens the temp file for writing
 and seeks to its own range. No connection appends.
 
@@ -1207,7 +1207,7 @@ old file. A rename that cannot run publishes nothing and exits 2.
 
 An acknowledged range is a range whose write the server accepted and,
 when the server advertises `fsync@openssh.com`, whose data reached the
-disk. The checkpoint under `.uksfta/upload/<pack-id>/` records the
+disk. The checkpoint under `.tag/upload/<pack-id>/` records the
 acknowledged prefix.
 
 The acknowledged prefix is the number of bytes from offset zero that every range
@@ -1292,7 +1292,7 @@ on a shaped bridge link. The link delays 60 ms and limits the rate to
 `segmented` and `ratio`.
 
 `tests/sftp_live.rs` adds shaped kill, loss-burst and repeated-resume cases. They
-need `UKSFTA_SFTP_SHAPED=1` and a kernel that provides `sch_netem`.
+need `TAG_SFTP_SHAPED=1` and a kernel that provides `sch_netem`.
 
 Without that kernel they skip with a printed reason. The shaped container shapes
 only its own interface, never the host network.
@@ -1345,7 +1345,7 @@ Memory follows the window, not the file size. At `--jobs 8 --requests 256`
 the run held under 300 MB. A smaller `--requests` or more workers lowers it,
 and the writes in flight fall with it.
 
-The command writes the file to `<name>.uksfta-part` and leaves the final
+The command writes the file to `<name>.tag-part` and leaves the final
 name empty. It checks the remote length against the bytes it read, then
 publishes with one rename. It does not fsync the temp first, because `put`
 does not either; the segmented path does sync, because it records
@@ -1484,7 +1484,7 @@ Other native failures, such as a dropped link or a failed publish, still fall
 back to the system path.
 
 The password lives in one string for the duration of the attempt. The
-command does not write it to `.uksfta/`, the checkpoint, the JSON report
+command does not write it to `.tag/`, the checkpoint, the JSON report
 or the log.
 
 The bytes are **not wiped**. `String` gives no way to overwrite the
@@ -1547,7 +1547,7 @@ one-connection write rate, which is the handshake, open, close and rename.
 `--dry-run --probe` measures the link first with the upload probe. The probe
 moves a few small files under hidden names in the pack folder and removes
 every one of them. It sends no pack file. The rate and the per-file cost are
-stored in `.uksfta/link-rates.json`, keyed by destination and remote root, so a
+stored in `.tag/link-rates.json`, keyed by destination and remote root, so a
 later dry run estimates without a connection:
 
 ```text
@@ -1634,7 +1634,7 @@ Every addon that the pack needs must be present, or listed as external.
 <details>
 <summary>How the addon closure is checked</summary>
 
-`uksfta deps` checks the addon closure of a built pack. It reads every
+`tag deps` checks the addon closure of a built pack. It reads every
 `CfgPatches` class that each PBO in `addons/` provides, and every
 `requiredAddons[]` entry that each PBO declares.
 
@@ -1656,7 +1656,7 @@ These are base-game and DLC addons, and mods that the server or the launcher
 supplies. Write one class on a line.
 
 A line that starts with `#` is a comment. The default path is
-`.uksfta/external-addons.txt`. Use `--external PATH` to choose another file.
+`.tag/external-addons.txt`. Use `--external PATH` to choose another file.
 
 ```text
 # Arma 3 base game
@@ -1699,8 +1699,8 @@ The command has four outcomes:
 
 Every command checks for a newer release and prints a notice when one exists. The
 command caches the result in the user cache directory, as
-`uksfta/last-update-check`. On Linux this is `~/.cache/uksfta/`, and on Windows it
-is `%LOCALAPPDATA%\uksfta\`.
+`tag/last-update-check`. On Linux this is `~/.cache/tag/`, and on Windows it
+is `%LOCALAPPDATA%\tag\`.
 
 A machine with no cache directory uses the system temp directory. The command
 writes nothing to the repository.
@@ -1709,8 +1709,8 @@ A successful check stays fresh for 24 hours. A failed check stays fresh for 1
 hour, so an offline machine retries once an hour and then continues at once. The
 check records no diagnostic when it fails.
 
-Set `UKSFTA_NO_UPDATE_CHECK` to any value to disable the automatic check.
-`uksfta version` always checks, even with that variable set, and prints the
+Set `TAG_NO_UPDATE_CHECK` to any value to disable the automatic check.
+`tag version` always checks, even with that variable set, and prints the
 install one-liner for your platform.
 
 ## Reference
@@ -1821,7 +1821,7 @@ not guess paths:
 All library folders come from `libraryfolders.vdf`, so the tool finds extra
 libraries (on any drive or mount) automatically.
 
-`UKSFTA_STEAM_ROOT` names a Steam root explicitly, for a portable install or a
+`TAG_STEAM_ROOT` names a Steam root explicitly, for a portable install or a
 root the platform lookup cannot see. The variable is used only when it holds a
 `steamapps` directory, so a wrong path falls back to the lookup above instead of
 failing. Library discovery then reads that root's `libraryfolders.vdf` as usual.
@@ -1832,4 +1832,4 @@ This project is licensed under the MIT Licence. See the `LICENSE` file.
 
 ## Maintainers
 
-The UKSF Task Force Alpha Development Team maintains this project.
+The TAG UK Development Team maintains this project.

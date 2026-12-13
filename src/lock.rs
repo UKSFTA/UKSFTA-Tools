@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
-use crate::error::UksftaError;
+use crate::error::TagError;
 
 // --- Lock file ---
 
@@ -41,11 +41,11 @@ pub struct Dependency {
 /// Load the lock file. A missing file is an empty lock. A present but
 /// unparseable file is a hard error, so a corrupt lock is never silently
 /// replaced by an empty one.
-pub fn load_lock(path: &Path) -> Result<LockFile, UksftaError> {
+pub fn load_lock(path: &Path) -> Result<LockFile, TagError> {
     if path.exists() {
         let content = fs::read_to_string(path)?;
         serde_json::from_str(&content)
-            .map_err(|e| UksftaError::Parse(format!("failed to parse {}: {}", path.display(), e)))
+            .map_err(|e| TagError::Parse(format!("failed to parse {}: {}", path.display(), e)))
     } else {
         Ok(LockFile {
             version: default_lock_version(),
@@ -55,9 +55,9 @@ pub fn load_lock(path: &Path) -> Result<LockFile, UksftaError> {
 }
 
 /// Write the lock file atomically, keeping the previous lock as `{path}.bak`.
-pub fn save_lock(path: &Path, lock: &LockFile) -> Result<(), UksftaError> {
+pub fn save_lock(path: &Path, lock: &LockFile) -> Result<(), TagError> {
     let json = serde_json::to_string_pretty(lock)
-        .map_err(|e| UksftaError::Parse(format!("failed to serialize lock: {e}")))?;
+        .map_err(|e| TagError::Parse(format!("failed to serialize lock: {e}")))?;
     crate::atomic::write_atomic_with_backup(path, json.as_bytes())
 }
 
@@ -71,7 +71,7 @@ mod tests {
 
     #[test]
     fn load_lock_errors_on_corrupt_file() {
-        let path = temp_path("uksfta-lock-corrupt.json");
+        let path = temp_path("tag-lock-corrupt.json");
         fs::write(&path, "{").unwrap();
         assert!(load_lock(&path).is_err());
         let _ = fs::remove_file(&path);
@@ -79,7 +79,7 @@ mod tests {
 
     #[test]
     fn load_lock_missing_file_is_empty() {
-        let path = temp_path("uksfta-lock-absent.json");
+        let path = temp_path("tag-lock-absent.json");
         let _ = fs::remove_file(&path);
         assert!(load_lock(&path).unwrap().mods.is_empty());
     }
@@ -97,7 +97,7 @@ mod tests {
 
     #[test]
     fn save_lock_keeps_previous_lock_as_backup() {
-        let path = temp_path("uksfta-lock-save.json");
+        let path = temp_path("tag-lock-save.json");
         let backup = crate::atomic::backup_path(&path);
         let _ = fs::remove_file(&path);
         let _ = fs::remove_file(&backup);

@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::join_remote;
-use crate::error::UksftaError;
+use crate::error::TagError;
 
 /// The most directory levels below the release root.
 const MAX_DEPTH: usize = 8;
@@ -35,9 +35,9 @@ pub struct Walk {
 /// # Errors
 /// Returns `Input` when the root is missing or the depth or entry cap is
 /// exceeded.
-pub fn walk_release(dir: &Path) -> Result<Walk, UksftaError> {
+pub fn walk_release(dir: &Path) -> Result<Walk, TagError> {
     if !dir.is_dir() {
-        return Err(UksftaError::Input(format!(
+        return Err(TagError::Input(format!(
             "no release directory at {}",
             dir.display()
         )));
@@ -56,14 +56,14 @@ fn walk_dir(
     depth: usize,
     walk: &mut Walk,
     visited: &mut usize,
-) -> Result<bool, UksftaError> {
-    let items = fs::read_dir(dir).map_err(UksftaError::Io)?;
+) -> Result<bool, TagError> {
+    let items = fs::read_dir(dir).map_err(TagError::Io)?;
     let mut added = false;
     for item in items {
-        let item = item.map_err(UksftaError::Io)?;
+        let item = item.map_err(TagError::Io)?;
         *visited += 1;
         if *visited > MAX_ENTRIES {
-            return Err(UksftaError::Input(format!(
+            return Err(TagError::Input(format!(
                 "the release tree has more than {MAX_ENTRIES} entries"
             )));
         }
@@ -78,7 +78,7 @@ fn walk_dir(
         } else {
             format!("{prefix}/{name}")
         };
-        let kind = item.file_type().map_err(UksftaError::Io)?;
+        let kind = item.file_type().map_err(TagError::Io)?;
 
         if skip_name(name) || kind.is_symlink() {
             walk.skipped += 1;
@@ -86,7 +86,7 @@ fn walk_dir(
         }
         if kind.is_dir() {
             if depth + 1 > MAX_DEPTH {
-                return Err(UksftaError::Input(format!(
+                return Err(TagError::Input(format!(
                     "the release tree is deeper than {MAX_DEPTH} levels at {rel}"
                 )));
             }
@@ -100,7 +100,7 @@ fn walk_dir(
             walk.skipped += 1;
             continue;
         }
-        let size = item.metadata().map_err(UksftaError::Io)?.len();
+        let size = item.metadata().map_err(TagError::Io)?.len();
         walk.files.push(LocalEntry {
             rel,
             path: item.path(),
@@ -123,7 +123,7 @@ fn skip_name(name: &str) -> bool {
 ///
 /// # Errors
 /// Returns `Input` for an empty, absolute, traversing or malformed path.
-pub fn check_rel(rel: &str) -> Result<(), UksftaError> {
+pub fn check_rel(rel: &str) -> Result<(), TagError> {
     let bad = rel.is_empty()
         || rel.starts_with('/')
         || rel.contains('\\')
@@ -133,7 +133,7 @@ pub fn check_rel(rel: &str) -> Result<(), UksftaError> {
             part.is_empty() || part == "." || part == ".." || part.len() > MAX_COMPONENT
         });
     if bad {
-        return Err(UksftaError::Input(format!(
+        return Err(TagError::Input(format!(
             "refusing an unsafe relative path: {rel:?}"
         )));
     }
@@ -144,12 +144,12 @@ pub fn check_rel(rel: &str) -> Result<(), UksftaError> {
 ///
 /// # Errors
 /// Returns `Input` for an unsafe path or one that escapes the folder.
-pub fn inside(pack_dir: &str, rel: &str) -> Result<String, UksftaError> {
+pub fn inside(pack_dir: &str, rel: &str) -> Result<String, TagError> {
     check_rel(rel)?;
     let joined = join_remote(pack_dir, rel);
     let prefix = format!("{}/", pack_dir.trim_end_matches('/'));
     if !joined.starts_with(&prefix) {
-        return Err(UksftaError::Input(format!(
+        return Err(TagError::Input(format!(
             "refusing a path outside the pack folder: {rel:?}"
         )));
     }
@@ -202,7 +202,7 @@ mod tests {
     fn a_missing_root_is_an_input_error() {
         assert!(matches!(
             walk_release(Path::new("/nonexistent/release")),
-            Err(UksftaError::Input(_))
+            Err(TagError::Input(_))
         ));
     }
 

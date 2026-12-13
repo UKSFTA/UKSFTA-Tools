@@ -14,7 +14,7 @@ use std::time::Duration;
 /// The pack id in the test `meta.cpp`.
 pub const PACK_ID: &str = "3662499431";
 /// The remote root the fixture serves.
-pub const ROOT: &str = "/home/uksfta/upload";
+pub const ROOT: &str = "/home/tag/upload";
 /// The shaped fixture port.
 pub const PORT: u16 = 2222;
 /// The compose file for the shaped bridge fixture.
@@ -33,12 +33,12 @@ pub fn host_key() -> String {
 
 /// True only when both the live and shaped guards are set.
 pub fn shaped_enabled() -> bool {
-    if std::env::var("UKSFTA_SFTP_LIVE").ok().as_deref() != Some("1") {
-        eprintln!("skipped: set UKSFTA_SFTP_LIVE=1 and start the fixture");
+    if std::env::var("TAG_SFTP_LIVE").ok().as_deref() != Some("1") {
+        eprintln!("skipped: set TAG_SFTP_LIVE=1 and start the fixture");
         return false;
     }
-    if std::env::var("UKSFTA_SFTP_SHAPED").ok().as_deref() != Some("1") {
-        eprintln!("skipped: set UKSFTA_SFTP_SHAPED=1 to run against the shaped bridge fixture");
+    if std::env::var("TAG_SFTP_SHAPED").ok().as_deref() != Some("1") {
+        eprintln!("skipped: set TAG_SFTP_SHAPED=1 to run against the shaped bridge fixture");
         return false;
     }
     true
@@ -100,7 +100,7 @@ impl Shaped {
 
     /// The destination the CLI connects to.
     pub fn destination(&self) -> String {
-        format!("uksfta@{}", self.ip)
+        format!("tag@{}", self.ip)
     }
 
     /// The `[address]:port known_hosts entry.
@@ -113,7 +113,7 @@ impl Shaped {
         Command::new("docker")
             .current_dir(crate_root())
             .args([
-                "compose", "-f", COMPOSE, "exec", "-T", "--user", "uksfta", "shaped",
+                "compose", "-f", COMPOSE, "exec", "-T", "--user", "tag", "shaped",
             ])
             .args(args)
             .output()

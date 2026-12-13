@@ -1,6 +1,6 @@
 use super::toml_sources::{TomlMod, TomlModSources};
 use super::ModEntry;
-use crate::error::UksftaError;
+use crate::error::TagError;
 use crate::util::{extract_id, extract_tag, workshop_url};
 
 /// True when a legacy line is exactly the `[ignore]` or `@ignore` marker.
@@ -52,7 +52,7 @@ pub(crate) fn parse_legacy_mod_sources(content: &str) -> (Vec<ModEntry>, Vec<Str
 
 /// Serialise legacy data into the TOML v2 format.
 /// Ids are written as full Workshop URLs so entries stay clickable.
-pub fn toml_from_legacy(mods: &[ModEntry], ignored: &[String]) -> Result<String, UksftaError> {
+pub fn toml_from_legacy(mods: &[ModEntry], ignored: &[String]) -> Result<String, TagError> {
     let mut out = TomlModSources {
         version: 2,
         mods: Vec::new(),
@@ -83,7 +83,7 @@ pub fn toml_from_legacy(mods: &[ModEntry], ignored: &[String]) -> Result<String,
         });
     }
     toml::to_string(&out)
-        .map_err(|e| UksftaError::Parse(format!("failed to serialise TOML mod sources: {e}")))
+        .map_err(|e| TagError::Parse(format!("failed to serialise TOML mod sources: {e}")))
 }
 
 #[cfg(test)]

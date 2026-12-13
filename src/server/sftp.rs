@@ -15,11 +15,11 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
 use super::config::{Settings, Transfer};
 use super::hostkey::{self, HostKeyPolicy};
-use crate::error::UksftaError;
+use crate::error::TagError;
 use crate::util::sanitize_for_terminal;
 
 /// Environment override for the client binary. A test points this at a stub.
-const BINARY_ENV: &str = "UKSFTA_SFTP_BIN";
+const BINARY_ENV: &str = "TAG_SFTP_BIN";
 static NEXT_ID: AtomicU64 = AtomicU64::new(0);
 
 /// Keep the connection alive, and fail a dead link in seconds.
@@ -319,15 +319,15 @@ impl Sftp {
         command
     }
 
-    fn spawn(&self, mut command: Command) -> Result<Child, UksftaError> {
+    fn spawn(&self, mut command: Command) -> Result<Child, TagError> {
         command
             .spawn()
-            .map_err(|e| UksftaError::Input(format!("cannot run {}: {e}", self.binary)))
+            .map_err(|e| TagError::Input(format!("cannot run {}: {e}", self.binary)))
     }
 
     /// Write the commands, then close standard input so the client sees the
     /// end of the batch.
-    fn send(&self, child: &mut Child, lines: &[String]) -> Result<(), UksftaError> {
+    fn send(&self, child: &mut Child, lines: &[String]) -> Result<(), TagError> {
         let mut body = String::new();
         for line in lines {
             body.push_str(line);
@@ -337,7 +337,7 @@ impl Sftp {
             if let Err(e) = stdin.write_all(body.as_bytes()) {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(UksftaError::Input(format!(
+                return Err(TagError::Input(format!(
                     "cannot send commands to {}: {e}",
                     self.binary
                 )));
@@ -351,7 +351,7 @@ impl Sftp {
     /// # Errors
     /// Returns `Input` when the client cannot start, cannot take the
     /// commands, or exits non-zero.
-    pub fn batch(&self, lines: &[String]) -> Result<String, UksftaError> {
+    pub fn batch(&self, lines: &[String]) -> Result<String, TagError> {
         self.batch_tracked(lines, |_| {})
     }
 
@@ -368,7 +368,7 @@ impl Sftp {
         &self,
         lines: &[String],
         mut on_line: impl FnMut(&str),
-    ) -> Result<String, UksftaError> {
+    ) -> Result<String, TagError> {
         if lines.is_empty() {
             return Ok(String::new());
         }
@@ -392,12 +392,13 @@ impl Sftp {
         });
 
         let mut stdout = String::new();
-        let reader = child.stdout.take().ok_or_else(|| {
-            UksftaError::Input(format!("cannot read the output of {}", self.binary))
-        })?;
+        let reader = child
+            .stdout
+            .take()
+            .ok_or_else(|| TagError::Input(format!("cannot read the output of {}", self.binary)))?;
         for line in BufReader::new(reader).lines() {
             let line = line.map_err(|e| {
-                UksftaError::Input(format!("cannot read the output of {}: {e}", self.binary))
+                TagError::Input(format!("cannot read the output of {}: {e}", self.binary))
             })?;
             on_line(&line);
             stdout.push_str(&line);
@@ -405,7 +406,7 @@ impl Sftp {
         }
 
         let status = child.wait().map_err(|e| {
-            UksftaError::Input(format!("cannot read the output of {}: {e}", self.binary))
+            TagError::Input(format!("cannot read the output of {}: {e}", self.binary))
         })?;
         let stderr = drain.join().unwrap_or_default();
 
@@ -413,12 +414,12 @@ impl Sftp {
             if let Some(text) =
                 hostkey::describe_failure(&stderr, &self.destination, &self.known_hosts)
             {
-                return Err(UksftaError::Input(text));
+                return Err(TagError::Input(text));
             }
             let detail = last_line(&stderr)
                 .or_else(|| last_line(&stdout))
                 .unwrap_or_else(|| "no output".to_string());
-            return Err(UksftaError::Input(format!("sftp failed: {detail}")));
+            return Err(TagError::Input(format!("sftp failed: {detail}")));
         }
         Ok(stdout)
     }
@@ -444,11 +445,11 @@ fn last_line(text: &str) -> Option<String> {
 ///
 /// # Errors
 /// Returns `Input` for an empty value or one that a command cannot hold.
-pub fn quote(value: &str) -> Result<String, UksftaError> {
+pub fn quote(value: &str) -> Result<String, TagError> {
     let unsafe_char =
         value.is_empty() || value.contains('"') || value.chars().any(char::is_control);
     if unsafe_char {
-        return Err(UksftaError::Input(format!(
+        return Err(TagError::Input(format!(
             "refusing to send an unsafe path: {value:?}"
         )));
     }
@@ -461,9 +462,9 @@ pub struct ScratchDir {
 }
 
 impl ScratchDir {
-    pub fn new(prefix: &str) -> Result<Self, UksftaError> {
+    pub fn new(prefix: &str) -> Result<Self, TagError> {
         let path = unique_path(prefix);
-        fs::create_dir_all(&path).map_err(UksftaError::Io)?;
+        fs::create_dir_all(&path).map_err(TagError::Io)?;
         Ok(Self { path })
     }
 
@@ -512,7 +513,7 @@ fn run_socket(destination: &str) -> Arc<ControlSocket> {
 /// runtime directory first.
 #[cfg(unix)]
 fn socket_path(run: u64) -> PathBuf {
-    let name = format!("uksfta-cm-{}-{run}", std::process::id());
+    let name = format!("tag-cm-{}-{run}", std::process::id());
     let fallback = PathBuf::from("/tmp");
     for dir in runtime_dirs() {
         let candidate = dir.join(&name);
@@ -745,7 +746,7 @@ mod tests {
 
     #[test]
     fn scratch_dir_removes_itself() {
-        let dir = ScratchDir::new("uksfta-test-scratch-").unwrap();
+        let dir = ScratchDir::new("tag-test-scratch-").unwrap();
         let path = dir.join("x");
         fs::write(&path, b"x").unwrap();
         assert!(path.exists());
@@ -896,7 +897,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_control_socket_removes_its_file_and_tolerates_its_absence() {
-        let path = std::env::temp_dir().join(format!("uksfta-test-cm-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("tag-test-cm-{}", std::process::id()));
         fs::write(&path, b"x").unwrap();
         drop(ControlSocket {
             path: path.clone(),

@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use super::native::probe::{Probe, PROBE_BYTES};
 use super::plan::Plan;
 use crate::atomic::write_atomic;
-use crate::error::UksftaError;
+use crate::error::TagError;
 use crate::investigate::format_elapsed;
 use crate::util::human_size;
 
@@ -96,7 +96,7 @@ impl From<&Probe> for ProbeRecord {
 
 /// Where the rates live, relative to the pack.
 pub(crate) fn store_path() -> PathBuf {
-    Path::new(".uksfta").join("link-rates.json")
+    Path::new(".tag").join("link-rates.json")
 }
 
 /// Read the store. A missing, unreadable or older-schema file is empty, so
@@ -116,12 +116,12 @@ pub(crate) fn load(path: &Path) -> RateStore {
 /// # Errors
 /// Returns `Parse` when the store cannot be serialised and `Io` when the
 /// file cannot be written.
-pub(crate) fn save(path: &Path, store: &RateStore) -> Result<(), UksftaError> {
+pub(crate) fn save(path: &Path, store: &RateStore) -> Result<(), TagError> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }
     let json = serde_json::to_vec_pretty(store)
-        .map_err(|error| UksftaError::Parse(format!("rate store: {error}")))?;
+        .map_err(|error| TagError::Parse(format!("rate store: {error}")))?;
     write_atomic(path, &json)
 }
 
@@ -342,7 +342,7 @@ pub(crate) fn estimate_line(
         format!("measured {}", age_text(rate.measured_at, now))
     };
     let stale = if !just_probed && stale(rate.measured_at, now) {
-        ", stale; run 'uksfta server --dry-run --probe' to refresh"
+        ", stale; run 'tag server --dry-run --probe' to refresh"
     } else {
         ""
     };
@@ -363,7 +363,7 @@ pub(crate) fn estimate_line(
 /// The line a dry run prints when no rate is stored for this link.
 pub(crate) fn no_rate_line(destination: &str, root: &str) -> String {
     format!(
-        "estimate: no rate is known for {destination} root {root}; run 'uksfta server --dry-run --probe' to measure the link"
+        "estimate: no rate is known for {destination} root {root}; run 'tag server --dry-run --probe' to measure the link"
     )
 }
 
@@ -550,7 +550,7 @@ mod tests {
 
         assert!(line.contains("31 days ago"), "{line}");
         assert!(
-            line.contains("stale; run 'uksfta server --dry-run --probe' to refresh"),
+            line.contains("stale; run 'tag server --dry-run --probe' to refresh"),
             "{line}"
         );
         assert!(stale(rate.measured_at, now));
@@ -626,7 +626,7 @@ mod tests {
 
     #[test]
     fn the_store_round_trips_and_replaces_one_link() {
-        let dir = std::env::temp_dir().join("uksfta-rate-store");
+        let dir = std::env::temp_dir().join("tag-rate-store");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("link-rates.json");
         let probe = Probe {
@@ -664,7 +664,7 @@ mod tests {
 
     #[test]
     fn a_store_of_another_schema_is_discarded() {
-        let dir = std::env::temp_dir().join("uksfta-rate-store-old");
+        let dir = std::env::temp_dir().join("tag-rate-store-old");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("link-rates.json");
         std::fs::write(&path, r#"{"schema":0,"version":0,"rates":[]}"#).unwrap();
@@ -678,7 +678,7 @@ mod tests {
 
     #[test]
     fn a_missing_store_is_empty_and_a_new_one_is_written() {
-        let dir = std::env::temp_dir().join("uksfta-rate-store-new");
+        let dir = std::env::temp_dir().join("tag-rate-store-new");
         let path = dir.join("link-rates.json");
         assert!(load(&path).rates.is_empty());
 
@@ -860,7 +860,7 @@ mod tests {
 
     #[test]
     fn an_upload_record_survives_a_round_trip_and_replaces_the_probe_rate() {
-        let dir = std::env::temp_dir().join("uksfta-rate-upload-round-trip");
+        let dir = std::env::temp_dir().join("tag-rate-upload-round-trip");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("link-rates.json");
         let probe = Probe {

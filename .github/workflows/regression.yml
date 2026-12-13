@@ -60,7 +60,7 @@ jobs:
           exit 1
 
       - name: Run the regression checks
-        run: ./scripts/regression.sh target/release/uksfta
+        run: ./scripts/regression.sh target/release/tag
 
       - name: Show the fixture log
         if: failure()

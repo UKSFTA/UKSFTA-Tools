@@ -11,7 +11,7 @@ use indicatif::{MultiProgress, ProgressBar, ProgressDrawTarget, ProgressStyle};
 use serde::Serialize;
 
 use super::report::UploadUnit;
-use crate::error::UksftaError;
+use crate::error::TagError;
 use crate::util::human_size;
 
 /// How often the plain writer prints one line.
@@ -112,14 +112,14 @@ pub fn resolve(requested: bool, progress_json: bool, stderr_is_terminal: bool) -
 }
 
 /// The fallback line for a segmented failure that the whole-file path takes.
-pub fn fallback_line(error: &UksftaError) -> String {
+pub fn fallback_line(error: &TagError) -> String {
     let kind = match error {
-        UksftaError::Input(_) => "Input",
-        UksftaError::Parse(_) => "Parse",
-        UksftaError::Check(_) => "Check",
-        UksftaError::Auth(_) => "Auth",
-        UksftaError::Locked(_) => "Locked",
-        UksftaError::Io(_) => "Io",
+        TagError::Input(_) => "Input",
+        TagError::Parse(_) => "Parse",
+        TagError::Check(_) => "Check",
+        TagError::Auth(_) => "Auth",
+        TagError::Locked(_) => "Locked",
+        TagError::Io(_) => "Io",
     };
     format!("segment: not used: {kind}: {error}; using the whole-file path")
 }
@@ -1094,12 +1094,12 @@ mod tests {
 
     #[test]
     fn the_fallback_line_names_the_kind_and_the_message() {
-        let error = UksftaError::Input("the server said no".to_string());
+        let error = TagError::Input("the server said no".to_string());
         assert_eq!(
             fallback_line(&error),
             "segment: not used: Input: the server said no; using the whole-file path"
         );
-        let error = UksftaError::Locked("another upload".to_string());
+        let error = TagError::Locked("another upload".to_string());
         assert!(fallback_line(&error).starts_with("segment: not used: Locked:"));
     }
 
@@ -1251,7 +1251,7 @@ mod tests {
     fn rows() -> Vec<(String, u64)> {
         vec![
             (
-                "uksfta_ammo_compat_long_name_01_3cb_compat.pbo".to_string(),
+                "tag_ammo_compat_long_name_01_3cb_compat.pbo".to_string(),
                 3_000_000,
             ),
             ("short.pbo".to_string(), 1_000),

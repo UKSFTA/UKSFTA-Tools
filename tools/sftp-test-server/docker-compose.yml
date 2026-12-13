@@ -1,7 +1,7 @@
 services:
   sftp:
     build: .
-    image: uksfta-sftp-test:latest
+    image: tag-sftp-test:latest
     network_mode: host
     entrypoint: ["/bin/sh", "/entrypoint.sh"]
     volumes:
@@ -20,18 +20,18 @@ services:
   # from this environment block; nothing else in the repository holds it.
   sftp-password:
     build: .
-    image: uksfta-sftp-test:latest
+    image: tag-sftp-test:latest
     network_mode: host
     entrypoint: ["/bin/sh", "/entrypoint.sh"]
     volumes:
       - ./keys:/fixture-keys:ro
       - ./entrypoint.sh:/entrypoint.sh:ro
     environment:
-      FIXTURE_PASSWORD: uksfta-fixture-password
+      FIXTURE_PASSWORD: tag-fixture-password
     command:
       - sh
       - -c
-      - echo "uksfta:$$FIXTURE_PASSWORD" | chpasswd && exec /usr/sbin/sshd -D -e -p 2224 -o PasswordAuthentication=yes -o KbdInteractiveAuthentication=no -o UsePAM=no
+      - echo "tag:$$FIXTURE_PASSWORD" | chpasswd && exec /usr/sbin/sshd -D -e -p 2224 -o PasswordAuthentication=yes -o KbdInteractiveAuthentication=no -o UsePAM=no
     healthcheck:
       test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/2224'"]
       interval: 2s
@@ -41,18 +41,18 @@ services:
   # Keyboard-interactive only. Linux sshd needs PAM for this method.
   sftp-kbdint:
     build: .
-    image: uksfta-sftp-test:latest
+    image: tag-sftp-test:latest
     network_mode: host
     entrypoint: ["/bin/sh", "/entrypoint.sh"]
     volumes:
       - ./keys:/fixture-keys:ro
       - ./entrypoint.sh:/entrypoint.sh:ro
     environment:
-      FIXTURE_PASSWORD: uksfta-fixture-password
+      FIXTURE_PASSWORD: tag-fixture-password
     command:
       - sh
       - -c
-      - echo "uksfta:$$FIXTURE_PASSWORD" | chpasswd && exec /usr/sbin/sshd -D -e -p 2225 -o PasswordAuthentication=no -o KbdInteractiveAuthentication=yes -o UsePAM=yes
+      - echo "tag:$$FIXTURE_PASSWORD" | chpasswd && exec /usr/sbin/sshd -D -e -p 2225 -o PasswordAuthentication=no -o KbdInteractiveAuthentication=yes -o UsePAM=yes
     healthcheck:
       test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/2225'"]
       interval: 2s

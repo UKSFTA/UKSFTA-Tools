@@ -22,7 +22,7 @@ mod version;
 mod workshop_api;
 mod workshop_manifest;
 
-use crate::error::UksftaError;
+use crate::error::TagError;
 
 pub use crate::docs::*;
 pub use crate::investigate::*;
@@ -39,10 +39,10 @@ pub use crate::version::*;
 #[derive(Parser)]
 #[allow(clippy::large_enum_variant)]
 #[command(
-    name = "uksfta",
-    about = "UKSFTA modpack manager",
-    long_about = "UKSFTA modpack manager\n\nSync, verify, inspect and export the mods of an Arma 3 modpack. Most commands run from a mod repository root that contains mod_sources.txt and addons/.",
-    after_help = "Examples:\n  uksfta sync --dry-run\n  uksfta size --pbo\n  uksfta export ./modlist.html",
+    name = "tag",
+    about = "TAG modpack manager",
+    long_about = "TAG modpack manager\n\nSync, verify, inspect and export the mods of an Arma 3 modpack. Most commands run from a mod repository root that contains mod_sources.txt and addons/.",
+    after_help = "Examples:\n  tag sync --dry-run\n  tag size --pbo\n  tag export ./modlist.html",
     version
 )]
 struct Cli {
@@ -60,7 +60,7 @@ enum Commands {
     /// mods.lock, and reports mods that are missing. With --modlist, writes a
     /// launcher preset for the missing mods.
     #[command(
-        after_help = "Examples:\n  uksfta sync --dry-run\n  uksfta sync --offline\n  uksfta sync --modlist --resolve-deps"
+        after_help = "Examples:\n  tag sync --dry-run\n  tag sync --offline\n  tag sync --modlist --resolve-deps"
     )]
     Sync {
         /// Show the planned changes without copying files
@@ -100,7 +100,7 @@ enum Commands {
     /// and skips ids that are already present. Local mods have no Workshop id
     /// and are skipped with a message.
     #[command(
-        after_help = "Examples:\n  uksfta import ./my-modlist.html\n  uksfta import ./my-modlist.html --dry-run"
+        after_help = "Examples:\n  tag import ./my-modlist.html\n  tag import ./my-modlist.html --dry-run"
     )]
     Import {
         /// Launcher preset HTML to read
@@ -115,7 +115,7 @@ enum Commands {
     /// launcher preset. Local mods cannot be exported because they have no
     /// Workshop id.
     #[command(
-        after_help = "Examples:\n  uksfta export\n  uksfta export ./pack.html --preset-name \"UKSFTA Modpack\"\n  uksfta export --dry-run"
+        after_help = "Examples:\n  tag export\n  tag export ./pack.html --preset-name \"TAG Modpack\"\n  tag export --dry-run"
     )]
     Export {
         /// Output file (default: modlist.html)
@@ -138,7 +138,7 @@ enum Commands {
     /// files. Enabled mods in mod_sources.txt that are absent from mods.lock
     /// are listed as not installed.
     #[command(
-        after_help = "Examples:\n  uksfta size\n  uksfta size --pbo --sort name\n  uksfta size ./my-modlist.html --online"
+        after_help = "Examples:\n  tag size\n  tag size --pbo --sort name\n  tag size ./my-modlist.html --online"
     )]
     Size {
         /// Launcher preset HTML; omit to measure the installed pack
@@ -183,10 +183,10 @@ enum Commands {
     /// comes from meta.cpp. Authentication is handled by sftp: key, agent
     /// or terminal prompt.
     #[command(
-        after_help = "Examples:\n  uksfta server\n  uksfta server --deep\n  uksfta server --upload --dry-run\n  uksfta server --upload --prune"
+        after_help = "Examples:\n  tag server\n  tag server --deep\n  tag server --upload --dry-run\n  tag server --upload --prune"
     )]
     Server {
-        /// Config file (default: .uksfta/server.toml when present)
+        /// Config file (default: .tag/server.toml when present)
         #[arg(long, value_name = "PATH")]
         config: Option<PathBuf>,
         /// user@host destination
@@ -331,7 +331,7 @@ enum Commands {
     /// `requiredAddons` entries it declares. A requirement is provided,
     /// external or unaccounted. Advisory unless --strict.
     #[command(
-        after_help = "Examples:\n  uksfta deps\n  uksfta deps --mission mission.pbo\n  uksfta deps --strict\n  uksfta deps --suggest"
+        after_help = "Examples:\n  tag deps\n  tag deps --mission mission.pbo\n  tag deps --strict\n  tag deps --suggest"
     )]
     Deps {
         /// Build output to scan (default: .hemttout/release, else .hemttout/build)
@@ -340,7 +340,7 @@ enum Commands {
         /// Mission PBO whose addons[] list to include
         #[arg(long, value_name = "PATH")]
         mission: Option<PathBuf>,
-        /// External addon list (default: .uksfta/external-addons.txt when present)
+        /// External addon list (default: .tag/external-addons.txt when present)
         #[arg(long, value_name = "PATH")]
         external: Option<PathBuf>,
         /// Exit 1 when any requirement is unaccounted
@@ -369,7 +369,7 @@ enum Commands {
         /// Refetch cached Workshop names instead of using the cache
         #[arg(long, requires = "online")]
         refresh_names: bool,
-        /// Replace files and sections that uksfta did not generate
+        /// Replace files and sections that tag did not generate
         #[arg(long)]
         force: bool,
     },
@@ -399,8 +399,8 @@ fn main() {
 
     // Daily update notice on every command (skips the network while the
     // cached outcome is fresh). The explicit `version` command forces a
-    // fresh check. UKSFTA_NO_UPDATE_CHECK disables the automatic check.
-    let update_check_disabled = std::env::var_os("UKSFTA_NO_UPDATE_CHECK").is_some();
+    // fresh check. TAG_NO_UPDATE_CHECK disables the automatic check.
+    let update_check_disabled = std::env::var_os("TAG_NO_UPDATE_CHECK").is_some();
     if !update_check_disabled && !matches!(cli.command, Commands::Version) {
         check_for_updates(false);
     }
@@ -410,7 +410,7 @@ fn main() {
         // exits 1. `Error:` stays for an input, environment or transport
         // failure, which exits 2.
         match &e {
-            UksftaError::Check(message) => eprintln!("status: {message}"),
+            TagError::Check(message) => eprintln!("status: {message}"),
             other => eprintln!("Error: {other}"),
         }
         std::process::exit(e.exit_code());
@@ -418,7 +418,7 @@ fn main() {
 }
 
 /// Dispatch one command. `main` owns the process exit code.
-fn run(cli: Cli) -> Result<(), UksftaError> {
+fn run(cli: Cli) -> Result<(), TagError> {
     match cli.command {
         Commands::Sync {
             dry_run,
@@ -432,7 +432,7 @@ fn run(cli: Cli) -> Result<(), UksftaError> {
             migrate_legacy_if_needed(sources_path, dry_run)?;
             let (mods, ignored) = parse_mod_sources(sources_path)?;
             if mods.is_empty() {
-                return Err(UksftaError::Input(
+                return Err(TagError::Input(
                     "No mods found in mod_sources.txt".to_string(),
                 ));
             }

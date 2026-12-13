@@ -12,7 +12,7 @@ mod writer;
 use std::fs;
 use std::path::Path;
 
-use crate::error::UksftaError;
+use crate::error::TagError;
 use crate::util::extract_id;
 
 use legacy::parse_legacy_mod_sources;
@@ -43,9 +43,9 @@ pub struct ModEntry {
 /// Parse mod_sources.txt in either TOML (v2) or legacy (v1) format.
 /// Returns (mods, ignored ids). Migration is a separate, explicit step
 /// (`migrate_legacy_if_needed`) so read-only commands never write.
-pub fn parse_mod_sources(path: &Path) -> Result<(Vec<ModEntry>, Vec<String>), UksftaError> {
+pub fn parse_mod_sources(path: &Path) -> Result<(Vec<ModEntry>, Vec<String>), TagError> {
     let content = fs::read_to_string(path).map_err(|_| {
-        UksftaError::Input(
+        TagError::Input(
             "no mod_sources.txt found in this directory\n\
              Run from a mod repo root containing mod_sources.txt"
                 .to_string(),
@@ -60,21 +60,20 @@ pub fn parse_mod_sources(path: &Path) -> Result<(Vec<ModEntry>, Vec<String>), Uk
 /// was legacy (v1) format, so the caller can migrate it.
 pub fn parse_mod_sources_content(
     content: &str,
-) -> Result<(Vec<ModEntry>, Vec<String>, bool), UksftaError> {
+) -> Result<(Vec<ModEntry>, Vec<String>, bool), TagError> {
     let looks_toml = content.contains("[[mods]]")
         || content
             .lines()
             .any(|l| l.trim_start().starts_with("version ="));
     if looks_toml {
-        let src = toml::from_str::<TomlModSources>(content).map_err(|e| {
-            UksftaError::Parse(format!("failed to parse TOML mod_sources.txt: {e}"))
-        })?;
+        let src = toml::from_str::<TomlModSources>(content)
+            .map_err(|e| TagError::Parse(format!("failed to parse TOML mod_sources.txt: {e}")))?;
         let mut mods = Vec::new();
         let mut ignored = Vec::new();
         for m in src.mods {
             // The id field accepts a bare ID or a full Workshop URL
             let Some(id) = extract_id(&m.id) else {
-                return Err(UksftaError::Parse(format!(
+                return Err(TagError::Parse(format!(
                     "invalid mod id in mod_sources.txt: {}",
                     m.id
                 )));

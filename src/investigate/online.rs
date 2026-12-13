@@ -28,7 +28,7 @@ use super::store::{
     load_store, now_secs, record_run, report_resolutions, save_store, store_path, IdentityStore,
 };
 use super::visibility::check_workshop_visibility;
-use crate::error::UksftaError;
+use crate::error::TagError;
 use crate::lock::load_lock;
 use crate::origin::{
     build_mod_dirs, build_pbo_index, resolve_pbo_from_index, self_workshop_id, ModDir,
@@ -54,7 +54,7 @@ pub fn investigate(
     report: bool,
     steam_search: bool,
     refresh: bool,
-) -> Result<(), UksftaError> {
+) -> Result<(), TagError> {
     if report && !online {
         return investigate_report();
     }
@@ -62,7 +62,7 @@ pub fn investigate(
     // A missing or refused key is a configuration fault. It is read before
     // any output, and the keyless path is never used in its place.
     let keyed = if steam_search {
-        Some(LiveKeyedSearch::from_env().map_err(|error| UksftaError::Input(error.message()))?)
+        Some(LiveKeyedSearch::from_env().map_err(|error| TagError::Input(error.message()))?)
     } else {
         None
     };
@@ -223,14 +223,14 @@ fn unresolved_reason(
 /// it. `all` includes the files `mods.lock` tracks. `require_cache` makes a
 /// missing Workshop cache fatal, which a resolving run needs and a report
 /// does not: a report can still print what the store holds.
-fn local_pass(all: bool, require_cache: bool) -> Result<LocalPass, UksftaError> {
+fn local_pass(all: bool, require_cache: bool) -> Result<LocalPass, TagError> {
     let caches = find_all_workshop_caches();
     if caches.is_empty() && require_cache {
-        return Err(UksftaError::Input("Workshop cache not found".to_string()));
+        return Err(TagError::Input("Workshop cache not found".to_string()));
     }
     let addons_dir = Path::new("addons");
     if !addons_dir.exists() {
-        return Err(UksftaError::Input("No addons/ directory".to_string()));
+        return Err(TagError::Input("No addons/ directory".to_string()));
     }
 
     let mut mod_dirs = build_mod_dirs(&caches);
@@ -688,7 +688,7 @@ fn version_note(
 /// The PBO list decides which files are described; the store decides what
 /// is said about each. A PBO the store does not describe, or describes
 /// under another fingerprint, prints as unresolved and carries no name.
-fn investigate_report() -> Result<(), UksftaError> {
+fn investigate_report() -> Result<(), TagError> {
     let local = local_pass(true, false)?;
     if local.results.is_empty() {
         println!("No PBOs in addons/.");
@@ -824,7 +824,7 @@ fn resolve_identities(
     use_colour: bool,
     keyed: Option<&dyn KeyedSearch>,
     options: OnlineOptions<'_>,
-) -> Result<(), UksftaError> {
+) -> Result<(), TagError> {
     let OnlineOptions { refresh, self_id } = options;
     let bikey_names = scan_bikey_names(addons_dir);
     if !bikey_names.is_empty() {
@@ -926,7 +926,7 @@ fn resolve_identities(
     drop(ctx);
 
     if let Some(error) = keyed_failure {
-        return Err(UksftaError::Input(error.message()));
+        return Err(TagError::Input(error.message()));
     }
 
     let mut all = plan.confirmed;
@@ -1200,7 +1200,7 @@ mod tests {
 
     #[test]
     fn settled_lines_render_as_the_store_reports_them() {
-        let dir = std::env::temp_dir().join("uksfta-online-settled-lines");
+        let dir = std::env::temp_dir().join("tag-online-settled-lines");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("ade_core.pbo");
         std::fs::write(&path, b"hash-confirmed content").unwrap();
@@ -1339,7 +1339,7 @@ mod tests {
 
     #[test]
     fn a_confirmed_record_describes_a_file_the_caches_lost() {
-        let dir = std::env::temp_dir().join("uksfta-report-stored-line");
+        let dir = std::env::temp_dir().join("tag-report-stored-line");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("lost.pbo");
         std::fs::write(&path, b"lost content").unwrap();
@@ -1363,7 +1363,7 @@ mod tests {
 
     #[test]
     fn a_declared_publishedid_names_the_pack() {
-        let dir = std::env::temp_dir().join("uksfta-report-pack-id");
+        let dir = std::env::temp_dir().join("tag-report-pack-id");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("meta.cpp"), "publishedid = \"3462905403\";\n").unwrap();
 
@@ -1394,7 +1394,7 @@ mod tests {
 
     #[test]
     fn a_name_no_manifest_lists_says_the_source_mod_is_not_installed() {
-        let dir = std::env::temp_dir().join("uksfta-reason-unlisted");
+        let dir = std::env::temp_dir().join("tag-reason-unlisted");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("renamed.pbo");
         std::fs::write(&path, b"a copy under a new name").unwrap();
@@ -1415,7 +1415,7 @@ mod tests {
 
     #[test]
     fn a_changed_file_whose_name_is_published_says_no_prefix_or_hash_matches() {
-        let dir = std::env::temp_dir().join("uksfta-reason-nomatch");
+        let dir = std::env::temp_dir().join("tag-reason-nomatch");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("grew.pbo");
         let mut content = b"the installed bytes".to_vec();
@@ -1441,7 +1441,7 @@ mod tests {
 
     #[test]
     fn a_name_only_a_manifestless_item_lists_says_there_is_no_hash() {
-        let dir = std::env::temp_dir().join("uksfta-reason-legacy");
+        let dir = std::env::temp_dir().join("tag-reason-legacy");
         let folder = dir.join("3549882948").join("addons");
         std::fs::create_dir_all(&folder).unwrap();
         let path = folder.join("legacy.pbo");
@@ -1468,7 +1468,7 @@ mod tests {
     #[test]
     fn an_unreadable_file_says_so_with_the_error() {
         let path = std::env::temp_dir()
-            .join("uksfta-reason-missing")
+            .join("tag-reason-missing")
             .join("gone.pbo");
         let cached = HashSet::new();
 

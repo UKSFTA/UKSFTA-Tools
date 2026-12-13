@@ -31,7 +31,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use crate::error::UksftaError;
+use crate::error::TagError;
 use crate::lock::{load_lock, LockFile};
 use crate::modlist::{parse_mod_sources, ModEntry};
 use crate::util::human_size;
@@ -144,7 +144,7 @@ pub struct ServerOptions {
 /// # Errors
 /// Returns `Check` when the pack fails verification, and `Input` or `Parse`
 /// for a connection, usage or parse failure.
-pub fn run(opts: ServerOptions) -> Result<(), UksftaError> {
+pub fn run(opts: ServerOptions) -> Result<(), TagError> {
     // With both JSON modes the human lines would share stderr with the
     // progress events, so the machine channel wins.
     QUIET.store(opts.json && opts.progress_json, Ordering::Relaxed);
@@ -257,7 +257,7 @@ fn millis(elapsed: Duration) -> u64 {
 }
 
 /// Verify the pack, then upload or prune when asked.
-fn run_verify(opts: &ServerOptions, outcome: &mut Outcome) -> Result<(), UksftaError> {
+fn run_verify(opts: &ServerOptions, outcome: &mut Outcome) -> Result<(), TagError> {
     let settings = config::resolve(opts.config.as_deref(), &overrides(opts))?;
     outcome.settings = Some(settings.clone());
 
@@ -286,7 +286,7 @@ fn run_verify(opts: &ServerOptions, outcome: &mut Outcome) -> Result<(), UksftaE
     let meta_upload = local
         .meta()
         .map_or_else(|| local.meta_source.clone(), |file| file.path.clone());
-    let scratch = ScratchDir::new("uksfta-server-")?;
+    let scratch = ScratchDir::new("tag-server-")?;
     let locked = locked_pbos()?;
     let cross_checks = cross_checks(&local)?;
     let jobs = opts.jobs.unwrap_or_else(default_jobs);
@@ -461,7 +461,7 @@ fn run_verify(opts: &ServerOptions, outcome: &mut Outcome) -> Result<(), UksftaE
         reasons.extend(config_reasons);
     }
     if !reasons.is_empty() {
-        return Err(UksftaError::Check(reasons.join(", ")));
+        return Err(TagError::Check(reasons.join(", ")));
     }
     Ok(())
 }
@@ -549,7 +549,7 @@ fn write_plan(plan: &Plan, json: bool) {
 /// The read-only preflight. It resolves the settings, checks the key file,
 /// lists the pack folder and asks for free space. It never plans, verifies,
 /// uploads or creates a directory.
-fn run_doctor(opts: &ServerOptions) -> Result<(), UksftaError> {
+fn run_doctor(opts: &ServerOptions) -> Result<(), TagError> {
     let started = Instant::now();
     let settings = config::resolve(opts.config.as_deref(), &overrides(opts))?;
     for line in doctor::settings_lines(&settings) {
@@ -628,7 +628,7 @@ fn run_doctor(opts: &ServerOptions) -> Result<(), UksftaError> {
     let result = if usable {
         Ok(())
     } else {
-        Err(UksftaError::Input(
+        Err(TagError::Input(
             "the server or pack folder is not usable".to_string(),
         ))
     };
@@ -673,17 +673,17 @@ fn read_pack_identity(path: &Path) -> Option<(String, String)> {
 ///
 /// # Errors
 /// Returns `Input` when the file is missing, empty or over 64 KiB.
-fn read_launch_line(path: &Path) -> Result<String, UksftaError> {
+fn read_launch_line(path: &Path) -> Result<String, TagError> {
     let text = fs::read_to_string(path)
-        .map_err(|_| UksftaError::Input(format!("no launch line at {}", path.display())))?;
+        .map_err(|_| TagError::Input(format!("no launch line at {}", path.display())))?;
     if text.trim().is_empty() {
-        return Err(UksftaError::Input(format!(
+        return Err(TagError::Input(format!(
             "launch line at {} is empty",
             path.display()
         )));
     }
     if text.len() > 64 * 1024 {
-        return Err(UksftaError::Input(format!(
+        return Err(TagError::Input(format!(
             "launch line at {} is over 64 KiB",
             path.display()
         )));
@@ -698,7 +698,7 @@ fn fetch_server_cfg(
     root: &str,
     path: &str,
     scratch: &ScratchDir,
-) -> Result<Option<String>, UksftaError> {
+) -> Result<Option<String>, TagError> {
     let remote = if path.starts_with('/') {
         path.to_string()
     } else {
@@ -838,7 +838,7 @@ fn report_dry_run(
     plan: &Plan,
     jobs: u8,
     options: native::probe::Options,
-) -> Result<(), UksftaError> {
+) -> Result<(), TagError> {
     let pending = estimate::pending(plan);
     say(opts.json, &estimate::change_line(&pending));
     if pending.files == 0 {
@@ -877,7 +877,7 @@ fn report_dry_run(
 /// and a real upload records the rate instead.
 fn dry_run_probe(
     enabled: bool,
-    measure: impl FnOnce() -> Result<Option<estimate::StoredRate>, UksftaError>,
+    measure: impl FnOnce() -> Result<Option<estimate::StoredRate>, TagError>,
 ) -> (Option<estimate::StoredRate>, Option<String>) {
     if !enabled {
         return (None, None);
@@ -891,7 +891,7 @@ fn dry_run_probe(
 /// The warning a dry run prints when it asked to measure the link and could
 /// not. The rate is not lost: a real upload measures the same link and
 /// records it.
-fn probe_failure_warning(error: &UksftaError) -> String {
+fn probe_failure_warning(error: &TagError) -> String {
     format!(
         "Warning: probe: {error}; the link rate is recorded from a real upload, so the next dry run estimates once an upload has succeeded"
     )
@@ -983,7 +983,7 @@ fn probe_link(
     options: native::probe::Options,
     store: &mut estimate::RateStore,
     now: u64,
-) -> Result<Option<estimate::StoredRate>, UksftaError> {
+) -> Result<Option<estimate::StoredRate>, TagError> {
     let Some(unit) = upload_units(plan).into_iter().max_by(|left, right| {
         left.size
             .cmp(&right.size)
@@ -1151,7 +1151,7 @@ fn upload_with_retries(
     probe: Option<&ProbeTarget>,
     password_prompt: bool,
     whole: bool,
-) -> Result<Plan, UksftaError> {
+) -> Result<Plan, TagError> {
     let units = upload_units(&plan);
     let view = report
         .mode
@@ -1210,7 +1210,7 @@ fn upload_loop(
     password: Option<Arc<native::secret::Secret>>,
     view: Option<Arc<progress::UploadProgress>>,
     whole: bool,
-) -> Result<(), UksftaError> {
+) -> Result<(), TagError> {
     let mut whole = whole;
     let mut use_segment = segment.is_some();
     let upload_started = Instant::now();
@@ -1263,7 +1263,7 @@ fn upload_loop(
                 }
                 *report.probe = Some(decision);
             }
-            Err(UksftaError::Auth(message)) => return Err(UksftaError::Auth(message)),
+            Err(TagError::Auth(message)) => return Err(TagError::Auth(message)),
             Err(error) => {
                 let keeping = if use_segment { "segmented" } else { "system" };
                 eprintln!("Warning: probe: {error}; keeping the {keeping} path");
@@ -1330,11 +1330,11 @@ fn upload_loop(
                     // otherwise leave its finding and its count behind.
                     plan.mark_uploaded(&HashSet::from([choice.unit.remote.clone()]));
                 }
-                Err(UksftaError::Locked(message)) => {
-                    return Err(UksftaError::Locked(message));
+                Err(TagError::Locked(message)) => {
+                    return Err(TagError::Locked(message));
                 }
-                Err(UksftaError::Auth(message)) if password.is_some() => {
-                    return Err(UksftaError::Auth(message));
+                Err(TagError::Auth(message)) if password.is_some() => {
+                    return Err(TagError::Auth(message));
                 }
                 Err(error) => {
                     eprintln!("{}", progress::fallback_line(&error));
@@ -1564,7 +1564,7 @@ fn send_parallel(
     skip: &HashSet<String>,
     view: Option<&Arc<progress::UploadProgress>>,
     hashes: &LazyHashes,
-) -> Result<bool, UksftaError> {
+) -> Result<bool, TagError> {
     let dirs = upload_dirs(plan)?;
     let units = remaining_units(plan, skip);
     let workers = plan_workers(units, jobs);
@@ -1595,7 +1595,7 @@ fn send_parallel(
         batches.push(lines);
     }
 
-    let results: Vec<Result<(), UksftaError>> = std::thread::scope(|scope| {
+    let results: Vec<Result<(), TagError>> = std::thread::scope(|scope| {
         let handles: Vec<_> = workers
             .iter()
             .zip(&batches)
@@ -1609,7 +1609,7 @@ fn send_parallel(
             .into_iter()
             .map(|handle| {
                 handle.join().unwrap_or_else(|_| {
-                    Err(UksftaError::Input(
+                    Err(TagError::Input(
                         "an upload worker stopped unexpectedly".to_string(),
                     ))
                 })
@@ -1641,7 +1641,7 @@ fn upload_worker(
     view: Option<&Arc<progress::UploadProgress>>,
     hashes: &LazyHashes,
     share: bool,
-) -> Result<(), UksftaError> {
+) -> Result<(), TagError> {
     let client = if share {
         Sftp::new(settings)
     } else {
@@ -1705,7 +1705,7 @@ fn transfer_rate(bytes: u64, elapsed: Duration) -> f64 {
 
 /// `mods.lock` from the repo root, when present. A missing file is not an
 /// error: the cross-checks are skipped.
-fn load_lock_file() -> Result<Option<LockFile>, UksftaError> {
+fn load_lock_file() -> Result<Option<LockFile>, TagError> {
     let path = Path::new("mods.lock");
     if path.exists() {
         Ok(Some(load_lock(path)?))
@@ -1714,7 +1714,7 @@ fn load_lock_file() -> Result<Option<LockFile>, UksftaError> {
     }
 }
 
-fn load_sources() -> Result<Option<Vec<ModEntry>>, UksftaError> {
+fn load_sources() -> Result<Option<Vec<ModEntry>>, TagError> {
     let path = Path::new("mod_sources.txt");
     if path.exists() {
         Ok(Some(parse_mod_sources(path)?.0))
@@ -1724,7 +1724,7 @@ fn load_sources() -> Result<Option<Vec<ModEntry>>, UksftaError> {
 }
 
 /// Lowercase basenames of every PBO in `mods.lock`.
-fn locked_pbos() -> Result<HashSet<String>, UksftaError> {
+fn locked_pbos() -> Result<HashSet<String>, TagError> {
     let Some(lock) = load_lock_file()? else {
         return Ok(HashSet::new());
     };
@@ -1740,7 +1740,7 @@ fn locked_pbos() -> Result<HashSet<String>, UksftaError> {
 
 /// Read-only cross-checks against the dependency tooling. Missing files are
 /// skipped, and every message is a warning.
-fn cross_checks(local: &LocalPack) -> Result<Vec<String>, UksftaError> {
+fn cross_checks(local: &LocalPack) -> Result<Vec<String>, TagError> {
     let lock = load_lock_file()?;
     let sources = load_sources()?;
     Ok(cross_check_messages(
@@ -1799,22 +1799,22 @@ fn cross_check_messages(
 /// # Errors
 /// Returns `Input` when `meta.cpp` or the build output is missing, and
 /// `Parse` when `meta.cpp` has no numeric `publishedid`.
-fn load_local(meta_path: &Path, local: Option<&Path>) -> Result<LocalPack, UksftaError> {
+fn load_local(meta_path: &Path, local: Option<&Path>) -> Result<LocalPack, TagError> {
     let text = fs::read_to_string(meta_path).map_err(|_| {
-        UksftaError::Input(format!(
+        TagError::Input(format!(
             "no meta.cpp at {}\nRun from the pack repo root, or pass --meta PATH",
             meta_path.display()
         ))
     })?;
     let meta = parse::parse_meta_cpp(&text);
     let Some(id) = meta.publishedid else {
-        return Err(UksftaError::Parse(format!(
+        return Err(TagError::Parse(format!(
             "{} has no publishedid",
             meta_path.display()
         )));
     };
     if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {
-        return Err(UksftaError::Parse(format!(
+        return Err(TagError::Parse(format!(
             "publishedid in {} is not numeric: {id}",
             meta_path.display()
         )));
@@ -1824,17 +1824,14 @@ fn load_local(meta_path: &Path, local: Option<&Path>) -> Result<LocalPack, Uksft
     let dir = local.map_or_else(default_local_dir, Path::to_path_buf);
     let addons = dir.join("addons");
     if !addons.is_dir() {
-        return Err(UksftaError::Input(format!(
+        return Err(TagError::Input(format!(
             "no addons directory in {}\nBuild the pack first, or pass --local PATH",
             dir.display()
         )));
     }
     let walk = walk_release(&dir)?;
     if !walk.files.iter().any(|file| is_addons_pbo(&file.rel)) {
-        return Err(UksftaError::Input(format!(
-            "no PBOs in {}",
-            addons.display()
-        )));
+        return Err(TagError::Input(format!("no PBOs in {}", addons.display())));
     }
     let (signature_authorities, key_authorities, authority_warnings) =
         read_authorities(&walk.files);
@@ -1930,16 +1927,15 @@ mod tests {
     use crate::lock::ModLockEntry;
     use std::collections::HashMap;
 
-    const META: &str =
-        "protocol = 1;\npublishedid = 3662499431;\nname = \"UKSF Taskforce Alpha Maps\";\n";
+    const META: &str = "protocol = 1;\npublishedid = 3662499431;\nname = \"TAG UK Maps\";\n";
 
     fn pack_dir(root: &Path) -> PathBuf {
         let dir = root.join(".hemttout/release");
         fs::create_dir_all(dir.join("addons")).unwrap();
         fs::create_dir_all(dir.join("keys")).unwrap();
-        fs::write(dir.join("addons/uksfta_main.pbo"), b"pbo").unwrap();
-        fs::write(dir.join("addons/uksfta_main.pbo.key.bisign"), b"sig").unwrap();
-        fs::write(dir.join("keys/uksfta.bikey"), b"key").unwrap();
+        fs::write(dir.join("addons/tag_main.pbo"), b"pbo").unwrap();
+        fs::write(dir.join("addons/tag_main.pbo.key.bisign"), b"sig").unwrap();
+        fs::write(dir.join("keys/tag.bikey"), b"key").unwrap();
         fs::write(dir.join("meta.cpp"), META).unwrap();
         fs::write(dir.join("mod.cpp"), b"mod").unwrap();
         dir
@@ -1953,7 +1949,7 @@ mod tests {
 
         let local = load_local(&meta, Some(&dir)).unwrap();
         assert_eq!(local.id, "3662499431");
-        assert_eq!(local.name, "UKSF Taskforce Alpha Maps");
+        assert_eq!(local.name, "TAG UK Maps");
         assert_eq!(local.pbos().count(), 1);
         assert_eq!(local.signatures().count(), 1);
         assert_eq!(local.keys().count(), 1);
@@ -2051,22 +2047,16 @@ mod tests {
         let missing = dir.path().join("missing.txt");
         assert!(matches!(
             read_launch_line(&missing),
-            Err(UksftaError::Input(_))
+            Err(TagError::Input(_))
         ));
 
         let empty = dir.path().join("empty.txt");
         fs::write(&empty, b"  \n").unwrap();
-        assert!(matches!(
-            read_launch_line(&empty),
-            Err(UksftaError::Input(_))
-        ));
+        assert!(matches!(read_launch_line(&empty), Err(TagError::Input(_))));
 
         let large = dir.path().join("large.txt");
         fs::write(&large, "a".repeat(64 * 1024 + 1)).unwrap();
-        assert!(matches!(
-            read_launch_line(&large),
-            Err(UksftaError::Input(_))
-        ));
+        assert!(matches!(read_launch_line(&large), Err(TagError::Input(_))));
 
         let small = dir.path().join("small.txt");
         fs::write(&small, b"-mod=@1\n").unwrap();
@@ -2080,30 +2070,30 @@ mod tests {
         let meta = root.path().join(".hemttout/release/meta.cpp");
 
         let release = dir.clone();
-        fs::remove_file(release.join("addons/uksfta_main.pbo.key.bisign")).unwrap();
-        let mut signature = synthetic_key("uksfta_1.0.1", true);
+        fs::remove_file(release.join("addons/tag_main.pbo.key.bisign")).unwrap();
+        let mut signature = synthetic_key("tag_1.0.1", true);
         signature.extend_from_slice(&[0, 0, 0, 0]);
         fs::write(
-            release.join("addons/uksfta_main.pbo.uksfta_1.0.1.bisign"),
+            release.join("addons/tag_main.pbo.tag_1.0.1.bisign"),
             &signature,
         )
         .unwrap();
         fs::write(
-            release.join("keys/uksfta_1.0.1.bikey"),
-            synthetic_key("uksfta_1.0.1", true),
+            release.join("keys/tag_1.0.1.bikey"),
+            synthetic_key("tag_1.0.1", true),
         )
         .unwrap();
-        fs::remove_file(release.join("keys/uksfta.bikey")).unwrap();
+        fs::remove_file(release.join("keys/tag.bikey")).unwrap();
 
         let local = load_local(&meta, Some(&dir)).unwrap();
         assert_eq!(
             local
                 .signature_authorities
-                .get("uksfta_main.pbo.uksfta_1.0.1.bisign")
+                .get("tag_main.pbo.tag_1.0.1.bisign")
                 .map(String::as_str),
-            Some("uksfta_1.0.1")
+            Some("tag_1.0.1")
         );
-        assert!(local.key_authorities.contains("uksfta_1.0.1"));
+        assert!(local.key_authorities.contains("tag_1.0.1"));
         assert!(
             local.authority_warnings.is_empty(),
             "{:?}",
@@ -2111,7 +2101,7 @@ mod tests {
         );
 
         fs::rename(
-            release.join("keys/uksfta_1.0.1.bikey"),
+            release.join("keys/tag_1.0.1.bikey"),
             release.join("keys/renamed.bikey"),
         )
         .unwrap();
@@ -2119,8 +2109,8 @@ mod tests {
         assert!(local
             .authority_warnings
             .iter()
-            .any(|warning| warning.contains("renamed.bikey: embedded authority is uksfta_1.0.1")));
-        assert!(local.key_authorities.contains("uksfta_1.0.1"));
+            .any(|warning| warning.contains("renamed.bikey: embedded authority is tag_1.0.1")));
+        assert!(local.key_authorities.contains("tag_1.0.1"));
     }
 
     fn synthetic_key(authority: &str, public: bool) -> Vec<u8> {
@@ -2144,7 +2134,7 @@ mod tests {
     #[test]
     fn a_locked_pbo_missing_from_the_release_warns() {
         let (_root, local) = local_fixture();
-        let lock = lock_with(&["addons/uksfta_main.pbo", "addons/absent.pbo"]);
+        let lock = lock_with(&["addons/tag_main.pbo", "addons/absent.pbo"]);
 
         let warnings = cross_check_messages(Some(&lock), None, &local);
         assert_eq!(
@@ -2156,7 +2146,7 @@ mod tests {
     #[test]
     fn an_enabled_source_without_a_lock_entry_warns() {
         let (_root, local) = local_fixture();
-        let lock = lock_with(&["addons/uksfta_main.pbo"]);
+        let lock = lock_with(&["addons/tag_main.pbo"]);
         let sources = vec![source("450814997"), source("1111111111")];
 
         let warnings = cross_check_messages(Some(&lock), Some(&sources), &local);
@@ -2178,7 +2168,7 @@ mod tests {
     #[test]
     fn cross_checks_are_silent_when_the_lock_matches() {
         let (_root, local) = local_fixture();
-        let lock = lock_with(&["addons/uksfta_main.pbo"]);
+        let lock = lock_with(&["addons/tag_main.pbo"]);
 
         assert!(cross_check_messages(Some(&lock), None, &local).is_empty());
     }
@@ -2187,7 +2177,7 @@ mod tests {
     fn load_local_rejects_a_missing_meta_cpp() {
         let root = tempfile::TempDir::new().unwrap();
         let err = load_local(&root.path().join("meta.cpp"), None).unwrap_err();
-        assert!(matches!(err, UksftaError::Input(_)));
+        assert!(matches!(err, TagError::Input(_)));
     }
 
     #[test]
@@ -2197,7 +2187,7 @@ mod tests {
         let meta = root.path().join("meta.cpp");
         fs::write(&meta, "publishedid = \"pack\";\n").unwrap();
         let err = load_local(&meta, Some(&dir)).unwrap_err();
-        assert!(matches!(err, UksftaError::Parse(_)));
+        assert!(matches!(err, TagError::Parse(_)));
     }
 
     #[test]
@@ -2209,11 +2199,11 @@ mod tests {
         fs::write(&meta, META).unwrap();
 
         let err = load_local(&meta, Some(&dir)).unwrap_err();
-        assert!(matches!(err, UksftaError::Input(_)));
+        assert!(matches!(err, TagError::Input(_)));
 
         fs::create_dir_all(dir.join("addons")).unwrap();
         let err = load_local(&meta, Some(&dir)).unwrap_err();
-        assert!(matches!(err, UksftaError::Input(_)));
+        assert!(matches!(err, TagError::Input(_)));
     }
 
     fn segmented(min_bytes: u64, chunk: Option<u32>) -> Settings {
@@ -2321,9 +2311,9 @@ mod tests {
             remote_keys: 0,
             findings: Vec::new(),
             actions: vec![Action::Upload {
-                name: "uksfta_main.pbo".to_string(),
-                local: PathBuf::from(".hemttout/release/addons/uksfta_main.pbo"),
-                remote: "/srv/@3662499431/addons/uksfta_main.pbo".to_string(),
+                name: "tag_main.pbo".to_string(),
+                local: PathBuf::from(".hemttout/release/addons/tag_main.pbo"),
+                remote: "/srv/@3662499431/addons/tag_main.pbo".to_string(),
                 size: 20_000_000,
             }],
             warnings: Vec::new(),
@@ -2335,7 +2325,7 @@ mod tests {
     #[test]
     fn a_probe_that_cannot_run_is_a_warning_not_a_failure() {
         let (rate, warning) = dry_run_probe(true, || {
-            Err(UksftaError::Auth(
+            Err(TagError::Auth(
                 "no key file or ssh-agent identity could authenticate".to_string(),
             ))
         });
@@ -2411,7 +2401,7 @@ mod tests {
             true,
             1_000,
         );
-        let (rate, warning) = dry_run_probe(true, || Err(UksftaError::Auth("no key".to_string())));
+        let (rate, warning) = dry_run_probe(true, || Err(TagError::Auth("no key".to_string())));
         assert!(warning.is_some());
 
         let line = estimate_or_no_rate(

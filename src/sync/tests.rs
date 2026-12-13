@@ -29,14 +29,14 @@ fn locked(updated: &str, files: &[&str]) -> LockFile {
 
 #[test]
 fn classify_status_reads_the_timestamp_before_the_files() {
-    let lock = locked("100", &["/nonexistent/uksfta/sync-plan/missing.pbo"]);
+    let lock = locked("100", &["/nonexistent/tag/sync-plan/missing.pbo"]);
     // The timestamp differs, so the file test cannot change the answer.
     assert_eq!(classify_status(&lock, "111", "200"), "updated");
 
-    let lock = locked("100", &["/nonexistent/uksfta/sync-plan/missing.pbo"]);
+    let lock = locked("100", &["/nonexistent/tag/sync-plan/missing.pbo"]);
     assert_eq!(classify_status(&lock, "111", "100"), "updated");
 
-    let present = std::env::temp_dir().join("uksfta-sync-plan-present.pbo");
+    let present = std::env::temp_dir().join("tag-sync-plan-present.pbo");
     std::fs::write(&present, b"x").unwrap();
     let lock = locked("100", &[present.to_str().unwrap()]);
     assert_eq!(classify_status(&lock, "111", "100"), "unchanged");
@@ -112,7 +112,7 @@ fn size_share_colour_grades_by_share() {
 
 #[test]
 fn dependency_survives_plain_sync() {
-    let root = std::env::temp_dir().join(format!("uksfta-sync-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("tag-sync-{}", std::process::id()));
     let cache = root.join("workshop").join("content").join("107410");
     let dep_dir = cache.join("450814997");
     std::fs::create_dir_all(&dep_dir).unwrap();

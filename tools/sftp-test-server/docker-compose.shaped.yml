@@ -1,11 +1,11 @@
 # A bridge-network fixture used only by the shaped tests. It publishes no
 # ports and shapes its own eth0, so the host network is never touched.
-name: uksfta-shaped
+name: tag-shaped
 
 services:
   shaped:
     build: .
-    image: uksfta-sftp-test:latest
+    image: tag-sftp-test:latest
     entrypoint: ["/bin/sh", "/entrypoint.sh"]
     volumes:
       - ./keys:/fixture-keys:ro

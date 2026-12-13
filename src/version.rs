@@ -29,8 +29,8 @@ fn marker_is_fresh(marker: Option<(Duration, bool)>) -> bool {
 /// A machine with no cache directory falls back to the temp directory.
 fn marker_path() -> PathBuf {
     dirs::cache_dir()
-        .map(|dir| dir.join("uksfta").join("last-update-check"))
-        .unwrap_or_else(|| std::env::temp_dir().join("uksfta-last-update-check"))
+        .map(|dir| dir.join("tag").join("last-update-check"))
+        .unwrap_or_else(|| std::env::temp_dir().join("tag-last-update-check"))
 }
 
 /// Read the marker as `(age, ok)`. Missing or unreadable means "no record".
@@ -58,8 +58,8 @@ fn latest_release_tag() -> Option<String> {
         .ok()?;
 
     let body = client
-        .get("https://api.github.com/repos/UKSFTA/UKSFTA-Tools/releases/latest")
-        .header("User-Agent", "uksfta")
+        .get("https://api.github.com/repos/TAG-UK/12ABG-Tools/releases/latest")
+        .header("User-Agent", "tag")
         .send()
         .ok()?
         .text()
@@ -97,7 +97,7 @@ pub fn check_for_updates(force: bool) {
                 latest.trim_start_matches('v'),
                 current
             );
-            println!("Run 'uksfta version' for update instructions.");
+            println!("Run 'tag version' for update instructions.");
         }
     }
 }
@@ -105,7 +105,7 @@ pub fn check_for_updates(force: bool) {
 /// Show the installed version and check GitHub for a newer release.
 pub fn version() {
     let current = env!("CARGO_PKG_VERSION");
-    println!("uksfta {}", current);
+    println!("tag {}", current);
 
     let latest = latest_release_tag();
     record_marker(&marker_path(), latest.is_some());
@@ -129,11 +129,11 @@ pub fn version() {
     println!("Update with:");
     if cfg!(target_os = "windows") {
         println!(
-            "  irm https://github.com/UKSFTA/UKSFTA-Tools/releases/latest/download/install.ps1 | iex"
+            "  irm https://github.com/TAG-UK/12ABG-Tools/releases/latest/download/install.ps1 | iex"
         );
     } else {
         println!(
-            "  curl -fsSL https://github.com/UKSFTA/UKSFTA-Tools/releases/latest/download/install.sh | sh"
+            "  curl -fsSL https://github.com/TAG-UK/12ABG-Tools/releases/latest/download/install.sh | sh"
         );
     }
 }

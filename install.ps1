@@ -1,19 +1,19 @@
 #!/usr/bin/env pwsh
-# Install uksfta from the latest GitHub release.
-# Usage: irm https://github.com/UKSFTA/UKSFTA-Tools/releases/latest/download/install.ps1 | iex
-# The script downloads uksfta.exe, verifies it against the release's SHA256
+# Install tag from the latest GitHub release.
+# Usage: irm https://github.com/TAG-UK/12ABG-Tools/releases/latest/download/install.ps1 | iex
+# The script downloads tag.exe, verifies it against the release's SHA256
 # checksum or, when cosign is installed, its sigstore bundle, and adds it to
 # the user PATH.
 
 $ErrorActionPreference = "Stop"
 
-$Repo = "UKSFTA/UKSFTA-Tools"
-$Asset = "uksfta.exe"
-$InstallDir = Join-Path $env:LOCALAPPDATA "Programs\uksfta"
+$Repo = "TAG-UK/12ABG-Tools"
+$Asset = "tag.exe"
+$InstallDir = Join-Path $env:LOCALAPPDATA "Programs\tag"
 $ExePath = Join-Path $InstallDir $Asset
 
 function Get-LatestRelease {
-    $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers @{ "User-Agent" = "uksfta-installer" }
+    $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers @{ "User-Agent" = "tag-installer" }
     return $release
 }
 
@@ -30,7 +30,7 @@ function Get-Checksum {
     throw "Checksum for $AssetName not found in SHA256SUMS"
 }
 
-Write-Output "Finding latest uksfta release..."
+Write-Output "Finding latest tag release..."
 $release = Get-LatestRelease
 $tag = $release.tag_name
 Write-Output "Latest release: $tag"
@@ -98,5 +98,5 @@ if ($userPath -notlike "*$InstallDir*") {
     Write-Output "Added $InstallDir to user PATH."
 }
 
-Write-Output "Installed uksfta $tag to $ExePath"
-Write-Output "Open a new terminal and run 'uksfta --help' to verify."
+Write-Output "Installed tag $tag to $ExePath"
+Write-Output "Open a new terminal and run 'tag --help' to verify."

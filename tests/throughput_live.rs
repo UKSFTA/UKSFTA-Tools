@@ -56,7 +56,7 @@ impl Fixture {
             repo,
             pbo,
             remote_pbo: format!("{remote_dir}/throughput.pbo"),
-            remote_temp: format!("{remote_dir}/throughput.pbo.uksfta-part"),
+            remote_temp: format!("{remote_dir}/throughput.pbo.tag-part"),
             remote_dir,
             known_hosts,
             destination: shaped.destination(),
@@ -64,7 +64,7 @@ impl Fixture {
     }
 
     fn command(&self, extra: &[&str]) -> Command {
-        let mut command = Command::new(cargo_bin("uksfta"));
+        let mut command = Command::new(cargo_bin("tag"));
         command
             .current_dir(self.repo.path())
             .args([
@@ -93,7 +93,7 @@ impl Fixture {
     /// Remove the remote copy and the local state so each run sends every byte.
     fn reset(&self, shaped: &Shaped) {
         shaped.exec(&["rm", "-rf", &self.remote_pbo, &self.remote_temp]);
-        let state = self.repo.path().join(".uksfta");
+        let state = self.repo.path().join(".tag");
         let _ = std::fs::remove_dir_all(state);
     }
 
@@ -132,7 +132,7 @@ fn stderr(output: &Output) -> String {
 }
 
 #[test]
-#[ignore = "needs the shaped bridge fixture, UKSFTA_SFTP_LIVE=1 and UKSFTA_SFTP_SHAPED=1"]
+#[ignore = "needs the shaped bridge fixture, TAG_SFTP_LIVE=1 and TAG_SFTP_SHAPED=1"]
 fn the_segmented_run_beats_one_stream_on_a_shaped_link() {
     if !common::shaped_enabled() {
         return;

@@ -1,20 +1,20 @@
 //! One desktop notification when a run finishes.
 
-use crate::error::UksftaError;
+use crate::error::TagError;
 use crate::util::{human_size, sanitize_for_terminal};
 
 /// Environment override for the notifier binary. A test points this at a
 /// stub that records its arguments.
-const BIN_ENV: &str = "UKSFTA_NOTIFY_BIN";
+const BIN_ENV: &str = "TAG_NOTIFY_BIN";
 /// The notification title.
-const TITLE: &str = "uksfta";
+const TITLE: &str = "tag";
 /// The longest error text a notification carries.
 const MAX_ERROR: usize = 200;
 
 /// What finished, for the notification body.
 pub struct Finished<'a> {
     pub pack: Option<(&'a str, &'a str)>,
-    pub result: &'a Result<(), UksftaError>,
+    pub result: &'a Result<(), TagError>,
     pub files: usize,
     pub bytes: u64,
     pub seconds: f64,
@@ -25,7 +25,7 @@ pub struct Finished<'a> {
 pub enum Notifier {
     NotifySend,
     Osascript,
-    /// A test binary from `UKSFTA_NOTIFY_BIN`.
+    /// A test binary from `TAG_NOTIFY_BIN`.
     Override(String),
     /// No desktop notifier on this platform.
     None,
@@ -65,7 +65,7 @@ pub fn body(finished: &Finished<'_>) -> String {
 }
 
 /// A sanitised error, short enough for a notification.
-fn short_error(error: &UksftaError) -> String {
+fn short_error(error: &TagError) -> String {
     let text = sanitize_for_terminal(&error.to_string());
     let text = text.trim();
     if text.chars().count() > MAX_ERROR {
@@ -110,12 +110,12 @@ fn escape_applescript(text: &str) -> String {
 mod tests {
     use super::*;
 
-    fn ok() -> Result<(), UksftaError> {
+    fn ok() -> Result<(), TagError> {
         Ok(())
     }
 
-    fn failed() -> Result<(), UksftaError> {
-        Err(UksftaError::Input("the server refused the key".to_string()))
+    fn failed() -> Result<(), TagError> {
+        Err(TagError::Input("the server refused the key".to_string()))
     }
 
     #[test]
@@ -151,7 +151,7 @@ mod tests {
 
     #[test]
     fn a_long_error_is_cut() {
-        let result: Result<(), UksftaError> = Err(UksftaError::Input("x".repeat(MAX_ERROR + 50)));
+        let result: Result<(), TagError> = Err(TagError::Input("x".repeat(MAX_ERROR + 50)));
         let text = body(&Finished {
             pack: Some(("1", "P")),
             result: &result,

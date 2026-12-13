@@ -7,7 +7,7 @@ KbdInteractiveAuthentication no
 PermitRootLogin no
 UsePAM no
 StrictModes no
-AuthorizedKeysFile /home/uksfta/.ssh/authorized_keys
+AuthorizedKeysFile /home/tag/.ssh/authorized_keys
 Subsystem sftp /usr/lib/openssh/sftp-server
 MaxSessions 32
 MaxStartups 100:30:200

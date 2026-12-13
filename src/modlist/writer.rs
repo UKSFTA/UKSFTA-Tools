@@ -2,7 +2,7 @@ use std::fs;
 use std::path::Path;
 
 use super::toml_sources::{to_toml_string, TomlMod, TomlModSources};
-use crate::error::UksftaError;
+use crate::error::TagError;
 use crate::util::{extract_id, workshop_url};
 
 #[cfg(test)]
@@ -28,7 +28,7 @@ pub(crate) fn toml_mod_from_entry(entry: &ModEntry) -> TomlMod {
 }
 
 #[cfg(test)]
-pub(crate) fn serialize_mod_entries(entries: &[ModEntry]) -> Result<String, UksftaError> {
+pub(crate) fn serialize_mod_entries(entries: &[ModEntry]) -> Result<String, TagError> {
     let doc = TomlModSources {
         version: 2,
         mods: entries.iter().map(toml_mod_from_entry).collect(),
@@ -40,14 +40,14 @@ pub(crate) fn serialize_mod_entries(entries: &[ModEntry]) -> Result<String, Uksf
 /// any block is left untouched, so a later plain `sync` ignores it. The
 /// write is atomic with a `.bak` backup. Returns true when the file was
 /// rewritten.
-pub fn persist_ignored(path: &Path, entries: &[(String, String)]) -> Result<bool, UksftaError> {
+pub fn persist_ignored(path: &Path, entries: &[(String, String)]) -> Result<bool, TagError> {
     if entries.is_empty() {
         return Ok(false);
     }
 
     let content = fs::read_to_string(path)?;
     let mut doc: TomlModSources = toml::from_str(&content)
-        .map_err(|e| UksftaError::Parse(format!("failed to parse TOML mod_sources.txt: {e}")))?;
+        .map_err(|e| TagError::Parse(format!("failed to parse TOML mod_sources.txt: {e}")))?;
 
     let existing: std::collections::HashSet<String> =
         doc.mods.iter().filter_map(|m| extract_id(&m.id)).collect();
@@ -83,14 +83,14 @@ pub fn persist_ignored(path: &Path, entries: &[(String, String)]) -> Result<bool
 pub fn persist_dependencies(
     path: &Path,
     updates: &[(String, Vec<String>)],
-) -> Result<bool, UksftaError> {
+) -> Result<bool, TagError> {
     if updates.is_empty() {
         return Ok(false);
     }
 
     let content = fs::read_to_string(path)?;
     let mut doc: TomlModSources = toml::from_str(&content)
-        .map_err(|e| UksftaError::Parse(format!("failed to parse TOML mod_sources.txt: {e}")))?;
+        .map_err(|e| TagError::Parse(format!("failed to parse TOML mod_sources.txt: {e}")))?;
 
     let mut changed = false;
     for m in &mut doc.mods {
@@ -118,7 +118,7 @@ mod tests {
     use crate::modlist::parse_mod_sources_content;
 
     fn temp_dir(tag: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("uksfta-{}-{}", tag, std::process::id()));
+        let dir = std::env::temp_dir().join(format!("tag-{}-{}", tag, std::process::id()));
         std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(&dir).unwrap();
         dir

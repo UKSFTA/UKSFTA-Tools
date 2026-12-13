@@ -1618,11 +1618,17 @@ mod tests {
 
     #[test]
     fn the_investigated_item_is_never_a_candidate() {
-        let page = page_html(&[("3549882948", "UKSF Mod Pack")], 1);
+        let page = page_html(&[("3549882948", "TAG UK Daybreak Mod Pack")], 1);
         let http = FixtureHttp::new(vec![Ok(page.clone()), Ok(page.clone()), Ok(page.clone())]);
         let mut limiter = RateLimiter::new(no_sleep);
         let corpus = CorpusStats::default();
-        let item = || evidence("pdt_envg.pbo", "UKSF Mod Pack", PhraseSource::CfgModsName);
+        let item = || {
+            evidence(
+                "pdt_envg.pbo",
+                "TAG UK Daybreak Mod Pack",
+                PhraseSource::CfgModsName,
+            )
+        };
 
         // Control: without the exclusion the same page confirms, so the
         // assertion below measures the exclusion and not a weak fixture.
@@ -2608,7 +2614,7 @@ mod tests {
         seen.get_mut("1")
             .unwrap()
             .queries
-            .insert("uksf backpacks".to_string());
+            .insert("tag backpacks".to_string());
 
         assert!(unique_agreement(&seen).is_none());
     }

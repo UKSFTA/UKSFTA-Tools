@@ -1,4 +1,4 @@
-//! Server connection settings. Values come from `.uksfta/server.toml` and
+//! Server connection settings. Values come from `.tag/server.toml` and
 //! from command flags. A flag wins over the file.
 
 use std::fs;
@@ -7,12 +7,12 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use super::hostkey::{self, HostKeyPolicy};
-use crate::error::UksftaError;
+use crate::error::TagError;
 
 /// Port used when neither the file nor a flag sets one.
 pub const DEFAULT_PORT: u16 = 22;
 /// Config path read when `--config` is not given.
-pub const DEFAULT_CONFIG: &str = ".uksfta/server.toml";
+pub const DEFAULT_CONFIG: &str = ".tag/server.toml";
 
 /// The smallest transfer buffer worth sending.
 pub const MIN_BUFFER: u32 = 4096;
@@ -52,11 +52,11 @@ impl SegmentResume {
 
     /// # Errors
     /// Returns `Input` for a value that is not `auto` or `off`.
-    pub fn parse(value: &str) -> Result<Self, UksftaError> {
+    pub fn parse(value: &str) -> Result<Self, TagError> {
         match value {
             "auto" => Ok(SegmentResume::Auto),
             "off" => Ok(SegmentResume::Off),
-            other => Err(UksftaError::Input(format!(
+            other => Err(TagError::Input(format!(
                 "segment resume must be auto or off: {other:?}"
             ))),
         }
@@ -99,34 +99,34 @@ impl Segment {
     /// # Errors
     /// Returns `Input` when a value is outside its range or a chunk is not a
     /// 4096-byte multiple.
-    pub fn validate(self) -> Result<Self, UksftaError> {
+    pub fn validate(self) -> Result<Self, TagError> {
         if !(1..=MAX_SEGMENT_CONNECTIONS).contains(&self.connections) {
-            return Err(UksftaError::Input(format!(
+            return Err(TagError::Input(format!(
                 "segment connections must be 1..={MAX_SEGMENT_CONNECTIONS}: {}",
                 self.connections
             )));
         }
         if let Some(chunk) = self.chunk {
             if !(MIN_SEGMENT_CHUNK..=MAX_SEGMENT_CHUNK).contains(&chunk) || chunk % 4096 != 0 {
-                return Err(UksftaError::Input(format!(
+                return Err(TagError::Input(format!(
                     "segment chunk must be {MIN_SEGMENT_CHUNK}..={MAX_SEGMENT_CHUNK} bytes and a 4096-byte multiple: {chunk}"
                 )));
             }
         }
         if !(1..=64).contains(&self.fsync_every) {
-            return Err(UksftaError::Input(format!(
+            return Err(TagError::Input(format!(
                 "segment fsync every must be 1..=64: {}",
                 self.fsync_every
             )));
         }
         if self.min_bytes > MAX_SEGMENT_MIN {
-            return Err(UksftaError::Input(format!(
+            return Err(TagError::Input(format!(
                 "segment min must be at most {MAX_SEGMENT_MIN} bytes: {}",
                 self.min_bytes
             )));
         }
         if self.reconnects > MAX_SEGMENT_RECONNECTS {
-            return Err(UksftaError::Input(format!(
+            return Err(TagError::Input(format!(
                 "segment reconnects must be 0..={MAX_SEGMENT_RECONNECTS}: {}",
                 self.reconnects
             )));
@@ -162,15 +162,15 @@ impl Transfer {
     ///
     /// # Errors
     /// Returns `Input` when a value is outside its range.
-    pub fn validate(self) -> Result<Self, UksftaError> {
+    pub fn validate(self) -> Result<Self, TagError> {
         if !(MIN_BUFFER..=MAX_BUFFER).contains(&self.buffer) {
-            return Err(UksftaError::Input(format!(
+            return Err(TagError::Input(format!(
                 "buffer must be {MIN_BUFFER}..={MAX_BUFFER} bytes: {}",
                 self.buffer
             )));
         }
         if !(MIN_REQUESTS..=MAX_REQUESTS).contains(&self.requests) {
-            return Err(UksftaError::Input(format!(
+            return Err(TagError::Input(format!(
                 "requests must be {MIN_REQUESTS}..={MAX_REQUESTS}: {}",
                 self.requests
             )));
@@ -250,14 +250,14 @@ pub struct Settings {
 /// # Errors
 /// Returns `Input` when the file cannot be read and `Parse` when it does
 /// not match the schema.
-pub fn load(path: &Path) -> Result<Option<ServerConfig>, UksftaError> {
+pub fn load(path: &Path) -> Result<Option<ServerConfig>, TagError> {
     if !path.exists() {
         return Ok(None);
     }
     let text = fs::read_to_string(path)
-        .map_err(|e| UksftaError::Input(format!("cannot read {}: {e}", path.display())))?;
+        .map_err(|e| TagError::Input(format!("cannot read {}: {e}", path.display())))?;
     let config = toml::from_str(&text)
-        .map_err(|e| UksftaError::Parse(format!("failed to parse {}: {e}", path.display())))?;
+        .map_err(|e| TagError::Parse(format!("failed to parse {}: {e}", path.display())))?;
     Ok(Some(config))
 }
 
@@ -266,10 +266,10 @@ pub fn load(path: &Path) -> Result<Option<ServerConfig>, UksftaError> {
 /// # Errors
 /// Returns `Input` when an explicit config path is missing, when a required
 /// field is absent after merging, or when a value would break the batch file.
-pub fn resolve(config_path: Option<&Path>, overrides: &Overrides) -> Result<Settings, UksftaError> {
+pub fn resolve(config_path: Option<&Path>, overrides: &Overrides) -> Result<Settings, TagError> {
     let path = config_path.map_or_else(|| PathBuf::from(DEFAULT_CONFIG), Path::to_path_buf);
     if config_path.is_some() && !path.exists() {
-        return Err(UksftaError::Input(format!(
+        return Err(TagError::Input(format!(
             "no server config at {}",
             path.display()
         )));
@@ -281,15 +281,13 @@ pub fn resolve(config_path: Option<&Path>, overrides: &Overrides) -> Result<Sett
         .clone()
         .or(config.destination)
         .ok_or_else(|| {
-            UksftaError::Input(
-                "destination is required: set it in .uksfta/server.toml or pass --destination"
+            TagError::Input(
+                "destination is required: set it in .tag/server.toml or pass --destination"
                     .to_string(),
             )
         })?;
     let root = overrides.root.clone().or(config.root).ok_or_else(|| {
-        UksftaError::Input(
-            "root is required: set it in .uksfta/server.toml or pass --root".to_string(),
-        )
+        TagError::Input("root is required: set it in .tag/server.toml or pass --root".to_string())
     })?;
 
     let defaults = Transfer::default();
@@ -374,24 +372,22 @@ pub fn resolve(config_path: Option<&Path>, overrides: &Overrides) -> Result<Sett
 
 /// A destination is one argv element, so it must not start with `-` and
 /// must not carry whitespace or control characters.
-fn check_destination(value: &str) -> Result<String, UksftaError> {
+fn check_destination(value: &str) -> Result<String, TagError> {
     let clean = !value.is_empty()
         && !value.starts_with('-')
         && !value.chars().any(|c| c.is_control() || c.is_whitespace());
     if !clean {
-        return Err(UksftaError::Input(format!(
-            "invalid destination: {value:?}"
-        )));
+        return Err(TagError::Input(format!("invalid destination: {value:?}")));
     }
     Ok(value.to_string())
 }
 
 /// A remote root is quoted inside the batch file. A quote or a control
 /// character would inject a new batch command, so both are refused.
-fn check_root(value: &str) -> Result<String, UksftaError> {
+fn check_root(value: &str) -> Result<String, TagError> {
     let unsafe_char = value.contains('"') || value.chars().any(char::is_control);
     if !value.starts_with('/') || unsafe_char {
-        return Err(UksftaError::Input(format!(
+        return Err(TagError::Input(format!(
             "invalid remote root: {value:?} (use an absolute path)"
         )));
     }
@@ -457,23 +453,23 @@ mod tests {
     #[test]
     fn resolve_requires_a_destination() {
         let err = resolve(None, &Overrides::default()).unwrap_err();
-        assert!(matches!(err, UksftaError::Input(_)));
+        assert!(matches!(err, TagError::Input(_)));
     }
 
     #[test]
     fn resolve_errors_on_a_missing_explicit_config() {
         let err = resolve(
-            Some(Path::new("/nonexistent/uksfta/server.toml")),
+            Some(Path::new("/nonexistent/tag/server.toml")),
             &overrides("a@b", "/x"),
         )
         .unwrap_err();
-        assert!(matches!(err, UksftaError::Input(_)));
+        assert!(matches!(err, TagError::Input(_)));
     }
 
     #[test]
     fn resolve_refuses_a_relative_root() {
         let err = resolve(None, &overrides("a@b", "relative/path")).unwrap_err();
-        assert!(matches!(err, UksftaError::Input(_)));
+        assert!(matches!(err, TagError::Input(_)));
     }
 
     #[test]
@@ -487,7 +483,7 @@ mod tests {
         .unwrap();
         assert!(matches!(
             resolve(Some(&path), &Overrides::default()),
-            Err(UksftaError::Parse(_))
+            Err(TagError::Parse(_))
         ));
     }
 
@@ -538,7 +534,7 @@ mod tests {
             }
             .validate()
             .unwrap_err();
-            assert!(matches!(err, UksftaError::Input(_)), "{buffer}");
+            assert!(matches!(err, TagError::Input(_)), "{buffer}");
         }
     }
 
@@ -552,7 +548,7 @@ mod tests {
             }
             .validate()
             .unwrap_err();
-            assert!(matches!(err, UksftaError::Input(_)), "{requests}");
+            assert!(matches!(err, TagError::Input(_)), "{requests}");
         }
     }
 
@@ -614,7 +610,7 @@ mod tests {
                     ..Segment::default()
                 }
                 .validate(),
-                Err(UksftaError::Input(_))
+                Err(TagError::Input(_))
             ));
         }
     }
@@ -633,7 +629,7 @@ mod tests {
     fn a_bad_limit_is_refused() {
         let mut over = overrides("a@b", "/x");
         over.limit = Some("fast".to_string());
-        assert!(matches!(resolve(None, &over), Err(UksftaError::Input(_))));
+        assert!(matches!(resolve(None, &over), Err(TagError::Input(_))));
     }
 
     #[test]
@@ -644,7 +640,7 @@ mod tests {
                 ..Segment::default()
             }
             .validate(),
-            Err(UksftaError::Input(_))
+            Err(TagError::Input(_))
         ));
         assert!(matches!(
             Segment {
@@ -652,7 +648,7 @@ mod tests {
                 ..Segment::default()
             }
             .validate(),
-            Err(UksftaError::Input(_))
+            Err(TagError::Input(_))
         ));
         assert!(Segment {
             chunk: Some(1024 * 1024),
@@ -666,7 +662,7 @@ mod tests {
                 ..Segment::default()
             }
             .validate(),
-            Err(UksftaError::Input(_))
+            Err(TagError::Input(_))
         ));
         assert!(matches!(
             Segment {
@@ -674,12 +670,12 @@ mod tests {
                 ..Segment::default()
             }
             .validate(),
-            Err(UksftaError::Input(_))
+            Err(TagError::Input(_))
         ));
 
         assert!(matches!(
             SegmentResume::parse("maybe"),
-            Err(UksftaError::Input(_))
+            Err(TagError::Input(_))
         ));
     }
 
