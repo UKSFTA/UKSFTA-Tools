@@ -22,7 +22,8 @@ function Get-Checksum {
     $sums = Invoke-WebRequest -Uri "https://github.com/$Repo/releases/download/$Tag/SHA256SUMS" -UseBasicParsing
     foreach ($line in ($sums.Content -split "`n")) {
         if ($line -match "([0-9a-f]{64})\s+\*?([^\s]+)") {
-            if ($matches[2] -eq $AssetName) {
+            $name = $matches[2] -replace '^\./', ''
+            if ($name -eq $AssetName) {
                 return $matches[1]
             }
         }

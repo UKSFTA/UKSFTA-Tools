@@ -37,7 +37,13 @@ get_checksum() {
 	tag=$1
 	asset=$2
 	curl -fsSL "https://github.com/$REPO/releases/download/$tag/SHA256SUMS" |
-		awk -v asset="$asset" '$2 == asset { print $1; exit }'
+		awk -v asset="$asset" '
+			{
+				name = $2
+				sub(/^\*/, "", name)
+				sub(/^\.\//, "", name)
+				if (name == asset) { print $1; exit }
+			}'
 }
 
 # Portable SHA256 helper: sha256sum on Linux, shasum on macOS.
