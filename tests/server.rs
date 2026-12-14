@@ -373,7 +373,8 @@ impl Fixture {
     }
 
     /// Every stub invocation writes its own part file, so parallel workers
-    /// cannot interleave their output. The parts are read in path order.
+    /// cannot interleave their output. The parts are read in PID order, as
+    /// numeric values: a lexical sort misorders across a digit boundary.
     fn log(&self) -> String {
         let prefix = format!("{}.", self.log.display());
         let dir = self.log.parent().expect("the log has a directory");
@@ -383,7 +384,13 @@ impl Fixture {
             .map(|entry| entry.path())
             .filter(|path| path.to_string_lossy().starts_with(&prefix))
             .collect();
-        parts.sort();
+        parts.sort_by_key(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .and_then(|name| name.rsplit('.').next())
+                .and_then(|pid| pid.parse::<u32>().ok())
+                .unwrap_or(u32::MAX)
+        });
         let mut text = String::new();
         for part in parts {
             text.push_str(&fs::read_to_string(part).expect("read a stub log part"));
