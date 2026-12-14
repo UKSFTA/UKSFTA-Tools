@@ -4,6 +4,12 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      sign_tag:
+        description: 'Existing release tag to sign'
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -11,6 +17,7 @@ permissions:
 jobs:
   test:
     name: Test
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -43,6 +50,7 @@ jobs:
 
   build:
     name: Build (${{ matrix.name }})
+    if: github.event_name == 'push'
     needs: test
     runs-on: ${{ matrix.os }}
     permissions:
@@ -90,6 +98,7 @@ jobs:
 
   release:
     name: Create Release
+    if: github.event_name == 'push'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -172,3 +181,41 @@ jobs:
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  sign:
+    name: Sign Existing Release
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SIGN_TAG: ${{ inputs.sign_tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v4.1.4
+
+      - name: Download Release Assets
+        run: gh release download "$SIGN_TAG" --dir dist --clobber
+
+      - name: Sign release artifacts
+        run: |
+          for asset in dist/tag dist/tag-linux-arm64 dist/tag-macos-arm64 dist/tag.exe; do
+            if [ -f "$asset" ]; then
+              cosign sign-blob --yes --bundle "$asset.sigstore.json" "$asset"
+            fi
+          done
+
+      - name: Upload signature bundles
+        run: |
+          shopt -s nullglob
+          bundles=(dist/*.sigstore.json)
+          if [ "${#bundles[@]}" -eq 0 ]; then
+            echo "no signature bundles produced" >&2
+            exit 1
+          fi
+          gh release upload "$SIGN_TAG" "${bundles[@]}" --clobber
