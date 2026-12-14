@@ -7,6 +7,18 @@ This project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-14
+
+### Changed
+
+- The crate and binary are renamed from `uksfta` to `tag`. Install the new
+  binary and run `tag`; `uksfta` no longer exists.
+- The state directory is renamed from `.uksfta` to `.tag`, and the environment
+  variable prefix is renamed from `UKSFTA_` to `TAG_`. Move an existing state
+  directory, or run `tag` once to create a new one.
+- The repository organisation is renamed from `UKSFTA` to `TAG-UK`, and the
+  project name is `12ABG-Tools`.
+
 ## [0.11.7] - 2026-11-30
 
 ### Fixed
