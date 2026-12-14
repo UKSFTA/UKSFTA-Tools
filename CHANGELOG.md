@@ -19,6 +19,12 @@ This project uses [Semantic Versioning](https://semver.org/).
 - The repository organisation is renamed from `UKSFTA` to `TAG-UK`, and the
   project name is `12ABG-Tools`.
 
+### Fixed
+
+- Updated dependencies fix RUSTSEC-2026-0649, RUSTSEC-2026-0650,
+  RUSTSEC-2026-0659, RUSTSEC-2026-0662 and RUSTSEC-2026-0675, and replace
+  yanked crate versions.
+
 ## [0.11.7] - 2026-11-30
 
 ### Fixed
