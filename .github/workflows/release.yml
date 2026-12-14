@@ -135,7 +135,12 @@ jobs:
       - name: Generate Checksums
         run: |
           cd dist/assets
-          sha256sum ./* > SHA256SUMS
+          : > SHA256SUMS
+          for asset in tag tag-linux-arm64 tag-macos-arm64 tag.exe; do
+            if [ -f "$asset" ]; then
+              sha256sum "$asset" >> SHA256SUMS
+            fi
+          done
           cat SHA256SUMS
 
       - name: Install cosign
